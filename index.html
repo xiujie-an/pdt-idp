@@ -712,7 +712,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-10 17:20">v5.0</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-10 20:10">v5.1</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -1341,7 +1341,7 @@ function boot(){
   render();
   painSyncLater();
 }
-function painSyncLater(){ paintSync(); pullRemote(); }
+function painSyncLater(){ paintSync(); if(S.role!=="emp") pullRemote(); }
 /* ---------- 下钻与返回 ---------- */
 const PAGE_NAME={profile:"我的档案",plan:"我的提升计划",mytest:"我的测评",evals:"评价他人",tasks:"测评任务",
   board:"团队看板",members:"成员明细",deptplan:"提升计划",all:"全员名录",hrprog:"测评进度",hrdept:"部门进度",
@@ -2468,7 +2468,14 @@ function pvSearch(v){
     </div>`).join("")}</div>`;
 }
 /* 若配置了后端地址，提交时同步一份；失败不影响本机记录 */
-function syncUrl(){ try{ return localStorage.getItem("pdt_sync_url")||""; }catch(e){ return ""; } }
+function syncUrl(){
+  try{ const v=localStorage.getItem("pdt_sync_url"); if(v) return v; }catch(e){}
+  try{
+    const h=location.hostname||"";
+    if((location.protocol==="http:"||location.protocol==="https:") && !/(^|\.)github\.io$/.test(h)) return location.origin;
+  }catch(e){}
+  return "";
+}
 function pushRemote(rec){
   const u=syncUrl(); if(!u) return;
   try{
