@@ -712,7 +712,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-11 10:40">v5.4</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-11 11:05">v5.5</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -3915,6 +3915,21 @@ function planBoardHTML(){
     <span class="st">导出后同步至多维表格「提升计划 / 提升动作」</span></div>
   </div>`;
 }
+<script>
+/* ===== 数据热更新：页面从同目录 pdt-data.json 取最新快照（部署一次，数据自动跟进） ===== */
+(function(){
+  try{
+    fetch("./pdt-data.json",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;}).then(function(j){
+      if(!j || !j.people || !j.people.length) return;
+      ["date","weights","surveys","roster","models","people","depts","tasklist","orglist","bank"].forEach(function(k){
+        if(j[k]!==undefined) DATA[k]=j[k];
+      });
+      try{ window.__DATA_DATE = j.date || ""; }catch(e){}
+      if(S && S.page && typeof render==="function") render();
+      if(S && S.role==="emp" && typeof paintSync==="function") paintSync();
+    }).catch(function(){});
+  }catch(e){}
+})();
 </script>
 </body>
 </html>
