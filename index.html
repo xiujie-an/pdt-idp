@@ -712,7 +712,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-11 15:20">v5.9</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-11 15:55">v6.0</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -3453,6 +3453,17 @@ function tlLogAdd(act,n,detail){
   localStorage.setItem(TL_LOG_KEY, JSON.stringify(l.slice(0,500)));
 }
 function tlKey(r){ return [r.g||"", r.grp||"", r.role||"", r.n||""].join("|"); }
+function tlGap(r){
+  if(!r.done) return "self";
+  if(r.nB===0&&r.nP===0) return "bp";
+  if(r.nB===0) return "b";
+  if(r.nP===0) return "p";
+  return "ok";
+}
+function tlGapText(r){
+  const k=tlGap(r);
+  return k==="self"?"自评未交":k==="bp"?"缺上级+周边":k==="b"?"缺上级评":k==="p"?"缺周边评":"";
+}
 function tlRows(){
   const a=tlAdj(), rm=new Set(a.removes.map(x=>x.key));
   const rows=(TL()).filter(r=>!rm.has(tlKey(r))).map(r=>Object.assign({},r));
@@ -3559,12 +3570,13 @@ function rosterHTML(){
   if(fs!=="all") view=view.filter(r=>r.grp===fs);
   if(fr!=="all") view=view.filter(r=>r.role===fr);
   if(fq) view=view.filter(r=>r.n.indexOf(fq)>=0||(r.e||"").indexOf(fq)>=0||(r.dept||"").indexOf(fq)>=0||(r.np1||"").indexOf(fq)>=0);
+  if(S.tlm&&S.tlm!=="all") view=view.filter(r=>tlGap(r)===S.tlm);
   if(S.tls==="undone") view=view.filter(r=>!r.done);
   if(S.tls==="done") view=view.filter(r=>r.done);
   if(S.tls==="nomatch") view=view.filter(r=>r.matched===false);
   const list=view.map(r=>{
     const p=r.p, v=p?dv(p):null;
-    const miss=!r.done?"自评未交":(r.nB===0&&r.nP===0?"缺上级+周边":r.nB===0?"缺上级评":r.nP===0?"缺周边评":"");
+    const miss=tlGapText(r);
     return `<tr${p?` class="clk" onclick="if(!event.target.closest('button'))openDetail('${enc(r.n)}')"`:""}>
       <td style="white-space:nowrap"><b>${esc(r.n)}</b>${r.matched===false?` <span class="badge gray" style="font-size:10px">名册未匹配</span>`:""}
         <div class="tiny">${esc(r.e||"—")}<span class="m-only"> · ${esc(r.role||"")} · 自${r.nS||0}/上${r.nB||0}/周${r.nP||0}</span></div></td>
@@ -3604,6 +3616,14 @@ function rosterHTML(){
       <select onchange="S.tlr=this.value;render()" style="background:#0d1c26;color:#E8F4FA;border:1px solid rgba(0,212,255,.25);border-radius:9px;padding:8px 11px;font-size:12.5px;outline:none">
         <option value="all"${fr==="all"?" selected":""}>全部角色</option>
         ${roles.map(g=>`<option value="${esc(g)}"${fr===g?" selected":""}>${esc(g)}</option>`).join("")}
+      </select>
+      <select onchange="S.tlm=this.value;render()" style="background:#0d1c26;color:#E8F4FA;border:1px solid rgba(0,212,255,.25);border-radius:9px;padding:8px 11px;font-size:12.5px;outline:none">
+        <option value="all"${(S.tlm||"all")==="all"?" selected":""}>全部缺口</option>
+        <option value="self"${S.tlm==="self"?" selected":""}>自评未交 ${rows.filter(r=>tlGap(r)==="self").length}</option>
+        <option value="b"${S.tlm==="b"?" selected":""}>缺上级评 ${rows.filter(r=>tlGap(r)==="b").length}</option>
+        <option value="p"${S.tlm==="p"?" selected":""}>缺周边评 ${rows.filter(r=>tlGap(r)==="p").length}</option>
+        <option value="bp"${S.tlm==="bp"?" selected":""}>缺上级+周边 ${rows.filter(r=>tlGap(r)==="bp").length}</option>
+        <option value="ok"${S.tlm==="ok"?" selected":""}>三方齐全 ${rows.filter(r=>tlGap(r)==="ok").length}</option>
       </select>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         ${[["all","全部",new Set(rows.map(r=>r.n)).size],["undone","未测评",new Set(rows.filter(r=>!r.done).map(r=>r.n)).size],["done","已测评",new Set(rows.filter(r=>r.done).map(r=>r.n)).size],["nomatch","未匹配",new Set(rows.filter(r=>r.matched===false).map(r=>r.n)).size]].map(([k,lbl,n])=>
