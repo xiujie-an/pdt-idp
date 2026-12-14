@@ -712,7 +712,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-15 09:10">v6.9</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-15 13:40">v7.0</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -3532,8 +3532,7 @@ function zoneBlock(g,i){
   const st=statsOf(g.ms), nm=zoneName(g.z);
   return `<div class="sec" id="zone-z${i}">
     <div class="sec-t">${esc(nm)} <small>${g.ms.length} 人 · 领域均分 ${st.avg.toFixed(2)} · 达标率 ${(st.pass*100).toFixed(0)}%</small></div>
-    <div class="card">${barRows(st.rows)}</div>
-    <div class="two" style="margin-top:14px">
+    <div class="two" style="margin-top:2px">
       <div>
         <div class="sec-t">${esc(nm)}短板 <small>均分最低的 3 项</small></div>
         ${st.weak.map(w=>`<div class="pill bad" style="margin-bottom:10px">
@@ -3584,12 +3583,7 @@ function boardHTML(name){
       + `<div class="sec"><div class="sec-t">全部门成员排名 <small>${ms.length} 人 · 跨领域按综合分排序，点行查看个人档案</small></div>${memberTable(ms)}</div>`+missTable(name);
   }
 
-  return headAll + `<div class="sec">
-    <div class="sec-t">团队能力结构 <small>整体达标率 ${(st.pass*100).toFixed(0)}% · ${weakAll?weakAll+" 个要素团队均分低于 3 分":"全部要素团队均分高于 3 分"}</small></div>
-    <div class="card">${barRows(st.rows)}</div>
-  </div>
-
-  <div class="sec two">
+  return headAll + `<div class="sec two">
     <div>
       <div class="sec-t">部门短板 <small>团队均分最低的 3 项</small></div>
       ${st.weak.map(w=>`<div class="pill bad" style="margin-bottom:10px">
