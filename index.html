@@ -748,7 +748,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-14 19:07">v7.17</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-14 19:12">v7.18</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -3031,7 +3031,7 @@ function pushRemote(rec){
     fetch(u.replace(/\/$/,"")+"/api/evals",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(rec)})
       .then(r=>r.json().catch(()=>({})))
       .then(j=>{ if(j && j.ok===false){ alert("上传未成功："+(j.msg||j.error||"服务器拒收")); return; } markSynced(rec.sid); })
-      .catch(()=>{ console.warn("后端未连上，记录已存本机，联网后会自动补传"); });
+      .catch(()=>{ toast("注意：答卷只存在本机，还没传到服务器"); console.warn("后端未连上，记录已存本机，联网后会自动补传"); });
   }catch(e){}
 }
 function retryUnsynced(){
@@ -5369,7 +5369,7 @@ pullLiveData(); pullLiveRoles(); pullLiveEvals();
     var paint=function(){
       var i=dot.querySelector("i"), sp=dot.querySelector("span");
       if(live){ i.style.background="#3DDC97"; i.style.boxShadow="0 0 8px #3DDC97"; sp.textContent="实时同步"; dot.style.color="#3DDC97"; dot.title="服务端有变化会自动刷新"; }
-      else{ i.style.background="#5f7c92"; i.style.boxShadow="none"; sp.textContent="离线模式"; dot.style.color="#8aa7bb"; dot.title="连不到内网服务，只能看到本页自带的数据"; }
+      else{ i.style.background="#FF6B6B"; i.style.boxShadow="none"; sp.textContent="未连同步服务 · 改动不会传出去"; dot.style.color="#FF6B6B"; dot.title="这一页没有连上同步服务，你在这里的改动只存在本机"; }
     };
     var mount=function(){ if(!dot.parentNode && document.body) document.body.appendChild(dot); paint(); };
     if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",mount); else mount();
@@ -5401,6 +5401,39 @@ pullLiveData(); pullLiveRoles(); pullLiveEvals();
       };
     };
     open();
+  }catch(e){}
+})();
+/* ===== 同步服务探测：静态页或服务器太旧时，顶部明确告警 ===== */
+function pdtIsStatic(){
+  try{ return /doubao\.link$/.test(location.hostname); }catch(e){ return false; }
+}
+window.pdtCopyAddr=function(el){
+  try{ navigator.clipboard.writeText("http://10.10.35.47:8080/pdt.html"); el.textContent="已复制内网地址"; }catch(e){}
+};
+window.pdtDismissWarn=function(el){
+  try{ sessionStorage.setItem("pdt_nosync_dismiss","1"); }catch(e){}
+  if(el&&el.parentNode) el.parentNode.remove();
+};
+(function(){
+  try{
+    if(location.protocol!=="http:" && location.protocol!=="https:") return;
+    var show=function(){
+      if(document.getElementById("pdt-nosync")) return;
+      if(sessionStorage.getItem("pdt_nosync_dismiss")==="1") return;
+      var st=pdtIsStatic();
+      var bar=document.createElement("div"); bar.id="pdt-nosync";
+      bar.style.cssText="position:fixed;left:0;right:0;top:0;z-index:9997;background:linear-gradient(90deg,#8a2f1f,#b0422a);color:#fff;font-size:12.5px;padding:9px 16px;display:flex;align-items:center;gap:12px;justify-content:center;flex-wrap:wrap;box-shadow:0 2px 14px rgba(0,0,0,.45)";
+      var t1 = st?"这是静态快照页，没有同步服务":"没连上同步服务（服务器程序可能太旧）";
+      var t2 = st?"你在这里加人、改角色、交测评都不会传给别人":"请到服务器换成新版程序并重启，页面才能同步";
+      bar.innerHTML = "<b>"+t1+"</b><span style='opacity:.92'>"+t2+"</span>"+
+        (st?"<code style='background:rgba(0,0,0,.28);padding:2px 8px;border-radius:6px;user-select:all'>http://10.10.35.47:8080/pdt.html</code>":"")+
+        "<a style='cursor:pointer;text-decoration:underline;opacity:.9' onclick='pdtCopyAddr(this)'>复制内网地址</a>"+
+        "<a style='cursor:pointer;margin-left:8px;opacity:.65' onclick='pdtDismissWarn(this)'>知道了</a>";
+      document.body.appendChild(bar);
+      try{ document.body.style.paddingTop="34px"; }catch(e){}
+    };
+    fetch("/api/roles?_="+Date.now(),{cache:"no-store"}).then(function(r){ if(!r.ok) throw 0; return r.json(); })
+      .then(function(j){ if(!j || j.ok!==true) show(); }).catch(show);
   }catch(e){}
 })();
 /* ===== 恢复上次登录（刷新免重登）===== */
