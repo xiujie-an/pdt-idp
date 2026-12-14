@@ -748,7 +748,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-14 20:09">v7.22</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-14 20:14">v7.23</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -3857,7 +3857,18 @@ function mgrHTML(){
   if(!ms.length) return head+`<div class="card" style="padding:28px;text-align:center"><div class="tiny">暂无直属下属。若名单有误，请找 HR 核对员工表里的「直属上级」。</div></div>`;
   return head+kpi+memberTable(ms)+`<div class="card" style="padding:14px 16px;margin-top:12px"><div class="tiny" style="line-height:1.9">点姓名看下属档案与提升计划；档案里「直属上级」列每题右侧「改」可修正该项原始分，综合分自动重算并写入多维表格。</div></div>`;
 }
-function memberTable(ms){
+function memberTable(ms, pend){
+  const _pend=(pend||[]).map(r=>`<tr>
+      <td><b>${esc(r.n)}</b> <span class="badge gray" style="font-size:10px">未测</span><div class="tiny">${esc(r.e||"")}</div></td>
+      <td class="tiny">${esc(r.role||"—")}</td>
+      <td class="tiny m-hide" style="white-space:nowrap">${esc(lineName(r.line)||"—")}</td>
+      <td class="num" style="color:#5f7c92">—</td>
+      <td><span class="badge gray">未测评</span></td>
+      <td class="m-hide"><div class="bar"><i style="width:0%"></i></div></td>
+      <td class="tiny m-hide">—</td>
+      <td class="tiny m-hide">—</td>
+      <td style="white-space:nowrap;text-align:right"><button class="btn ghost" style="width:auto;padding:4px 9px;font-size:11px" onclick="go('roster')">去名册</button></td>
+    </tr>`).join("");
   return `<div class="card" style="padding:6px 14px 10px"><div class="tw"><table>
     <thead><tr><th>姓名</th><th>角色</th><th class="m-hide">服务产品线</th><th>综合分</th><th>等级</th><th style="width:110px" class="m-hide">水平</th><th class="m-hide">最弱项</th><th class="m-hide">最强项</th><th></th></tr></thead>
     <tbody>
@@ -3871,7 +3882,7 @@ function memberTable(ms){
       <td class="tiny" style="max-width:150px">${esc(p.weak[0].name)} <span style="color:#FF9A3D">${p.weak[0].score.toFixed(1)}</span></td>
       <td class="tiny" style="max-width:150px">${esc(p.strong[0].name)} <span style="color:#3DDC97">${p.strong[0].score.toFixed(1)}</span></td>
       <td style="white-space:nowrap;text-align:right">${(S.role==="hr"||S.role==="dept")?`<button class="btn ghost" style="width:auto;padding:4px 9px;font-size:11px" onclick="event.stopPropagation();plEdit('${enc(p.name)}')">调整</button>`:""}</td>
-    </tr>`).join("")}
+    </tr>`).join("")}${_pend}
     </tbody></table></div></div>`;
 }
 
@@ -3906,7 +3917,7 @@ function zoneBlock(g,i,ex){
   const st=statsOf(g.ms), nm=zoneName(g.z);
   const exN=(ex&&ex[g.z])||0;
   return `<div class="sec" id="zone-z${i}">
-    <div class="sec-t">${esc(nm)} <small>${g.ms.length} 人 · 领域均分 ${st.avg.toFixed(2)} · 达标率 ${(st.pass*100).toFixed(0)}%${exN?` · 另有 ${exN} 名工程师按角色调整已不计入`:""}</small></div>
+    <div class="sec-t">${esc(nm)} <small>${g.ms.length} 人已出分 · 领域均分 ${st.avg.toFixed(2)} · 达标率 ${(st.pass*100).toFixed(0)}%${exN?` · 另有 ${exN} 名工程师按角色调整已不计入`:""}</small></div>
     <div class="two" style="margin-top:2px">
       <div>
         <div class="sec-t">${esc(nm)}短板 <small>均分最低的 3 项</small></div>
@@ -3921,27 +3932,17 @@ function zoneBlock(g,i,ex){
           <div class="tiny">${esc(w.domain)} · 可作为组内经验输出</div></div>`).join("")}
       </div>
     </div>
-    <div class="sec-t" style="margin-top:20px">${esc(nm)}成员 <small>${g.ms.length} 人已出分 · 点行查看档案与提升计划</small></div>
-    ${memberTable(g.ms)}
     ${(()=>{
+      let pend=[];
       try{
         const have=new Set(g.ms.map(p=>p.name));
-        const cand=tlRows().filter(r=>!r.p && !have.has(r.n)).filter(r=>{
+        pend=tlRows().filter(r=>!r.p && !have.has(r.n)).filter(r=>{
           const dd=r.dept||deptOf(r.n)||"";
           try{ return zoneOf({dept:dd, short:r.role||""})===g.z; }catch(e){ return false; }
         });
-        if(!cand.length) return "";
-        return `<div class="sec-t" style="margin-top:16px">已加入名册 · 待测评 <small>${cand.length} 人 · 测完自动进入上表并计入领域均分</small></div>
-        <div class="card" style="padding:6px 14px 10px"><div class="tw"><table>
-        <thead><tr><th>姓名</th><th>角色</th><th class="m-hide">服务产品线</th><th class="m-hide">所属部门</th><th>状态</th><th></th></tr></thead><tbody>
-        ${cand.map(r=>`<tr><td><b>${esc(r.n)}</b><div class="tiny">${esc(r.e||"")}</div></td>
-          <td class="tiny">${esc(r.role||"—")}</td>
-          <td class="tiny m-hide">${esc(lineName(r.line)||"—")}</td>
-          <td class="tiny m-hide">${esc(r.dept||deptOf(r.n)||"—")}</td>
-          <td><span class="badge g4">待测评</span></td>
-          <td style="text-align:right"><button class="btn ghost" style="width:auto;padding:4px 9px;font-size:11px" onclick="go('roster')">去名册</button></td></tr>`).join("")}
-        </tbody></table></div></div>`;
-      }catch(e){ return ""; }
+      }catch(e){ pend=[]; }
+      return `<div class="sec-t" style="margin-top:20px">${esc(nm)}成员 <small>${g.ms.length} 人已出分 · 在册 ${g.ms.length+pend.length} 人 · 点行查看档案与提升计划</small></div>
+      ${memberTable(g.ms, pend)}`;
     })()}
   </div>`;
 }
