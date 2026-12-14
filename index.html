@@ -748,7 +748,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-14 20:32">v7.26</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-14 20:42">v7.27</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -3898,14 +3898,27 @@ function barRows(rows,limit){
     </div>`).join("")+(top.length>show.length?`<div class="tiny" style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.06)">另有 ${top.length-show.length} 项未展示，完整逐项明细见「导出本部门 Excel」</div>`:"");
 }
 
-function zoneCompare(zones){
+function pendingInZone(zoneKey, ms, dept){
+  /* 该领域内「在册、角色是 PL、但还没出分」的人：限定在本部门/PDU 范围内 */
+  try{
+    const have=new Set((ms||[]).map(p=>p.name));
+    const scope=(dept? deptMemberNames(dept) : null);
+    return tlRows().filter(r=>!r.p && !have.has(r.n) && (!scope||scope.has(r.n))).filter(r=>{
+      if(!/PL$/.test(String(r.role||""))) return false;
+      const dd=r.dept||deptOf(r.n)||"";
+      try{ return zoneOf({dept:dd, short:String(r.role||"")})===zoneKey; }catch(e){ return false; }
+    });
+  }catch(e){ return []; }
+}
+
+function zoneCompare(zones, dept){
   return `<div class="sec">
-    <div class="sec-t">领域对比 <small>${zones.length} 个领域 · 仅统计本部门内角色为 PL / 项目经理 / 代表的 ${zones.reduce((a,g)=>a+g.ms.length,0)} 人</small></div>
+    <div class="sec-t">领域对比 <small>${zones.length} 个领域 · ${zones.reduce((a,g)=>a+g.ms.length,0)} 人已出分参与计算 · 橙色 +N 为在册待测评、未计入均分</small></div>
     <div class="card" style="padding:6px 14px 10px"><div class="tw"><table>
       <thead><tr><th>领域</th><th>人数</th><th>均分</th><th>达标率</th><th>卓越 + 优秀</th><th>待发展</th><th>最需提升</th></tr></thead>
       <tbody>${zones.map((g,i)=>{const st=statsOf(g.ms); const w=st.weak[0]; return `<tr class="clk" onclick="document.getElementById('zone-z${i}').scrollIntoView({behavior:'smooth'})">
         <td><b>${esc(zoneName(g.z))}</b></td>
-        <td class="num">${g.ms.length}</td>
+        <td class="num">${g.ms.length}${(()=>{ try{ const np=pendingInZone(g.z,g.ms,dept).length; return np?`<span class="tiny" style="color:#FF9A3D;margin-left:3px">+${np}</span>`:""; }catch(e){ return ""; } })()}</td>
         <td class="num" style="color:${st.avg<3?"#FF9A3D":st.avg>=4?"#3DDC97":"#E8F4FA"}">${st.avg.toFixed(2)}</td>
         <td class="num">${(st.pass*100).toFixed(0)}%</td>
         <td class="num">${(st.lv["卓越"]||0)+(st.lv["优秀"]||0)}</td>
@@ -3936,16 +3949,7 @@ function zoneBlock(g,i,ex,dept){
     </div>
     ${(()=>{
       let pend=[];
-      try{
-        const have=new Set(g.ms.map(p=>p.name));
-        const scope=deptMemberNames(dept);
-        pend=tlRows().filter(r=>!r.p && !have.has(r.n) && (!dept||scope.has(r.n))).filter(r=>{
-          const rr=String(r.role||"");
-          if(!/PL$|Leader|经理|代表/.test(rr)) return false;   /* 只列角色层，工程师不进这张表 */
-          const dd=r.dept||deptOf(r.n)||"";
-          try{ return zoneOf({dept:dd, short:rr})===g.z; }catch(e){ return false; }
-        });
-      }catch(e){ pend=[]; }
+      try{ pend=pendingInZone(g.z, g.ms, dept); }catch(e){ pend=[]; }
       return `<div class="sec-t" style="margin-top:20px">${esc(nm)}成员 <small>${g.ms.length} 人已出分 · 在册 ${g.ms.length+pend.length} 人 · 点行查看档案与提升计划</small></div>
       ${memberTable(g.ms, pend)}`;
     })()}
@@ -3982,7 +3986,7 @@ function boardHTML(name){
 
   if(multi){
     return headAll
-      + zoneCompare(zones)
+      + zoneCompare(zones, name)
       + zones.map((g,i)=>zoneBlock(g,i,exZone,name)).join("")
       + `<div class="sec"><div class="sec-t">全部门成员排名 <small>${ms.length} 人 · 跨领域按综合分排序，点行查看个人档案</small></div>${memberTable(ms)}</div>`+missTable(name);
   }
