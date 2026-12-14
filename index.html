@@ -3170,7 +3170,7 @@ function profileHTML(p, self){
     <div class="sec-t">测评来源 <small>${p.raters.length} 位评价人 · 匿名汇总</small></div>
     <div class="card" style="padding:14px 18px"><div class="tiny" style="line-height:1.9">
       ${p.raters.map(r=>`<span class="badge gray" style="margin:0 6px 6px 0">${esc(r)}</span>`).join("")}
-      <div style="margin-top:6px">共 ${p.nS+p.nB+p.nP} 份有效评价。自评与上级、周边的分差 ${p.bias==="是"?"超过 1 分，已按口径以他评为主":"在 1 分以内，三方判断基本一致"}。</div>
+      <div style="margin-top:6px">共 ${p.nS+p.nB+p.nP} 份有效评价（${[p.nS?`自评 ${p.nS}`:"",p.nB?`上级 ${p.nB}`:"",p.nP?`周边 ${p.nP}`:""].filter(Boolean).join(" · ")}）。${(p.nS&&(p.nB||p.nP))?(p.bias==="是"?"自评与他评分差超过 1 分，已按口径以他评为主":"自评与他评分差在 1 分以内，判断基本一致"):"暂缺对照方，待补齐后自动比对"}。</div>
     </div></div>
   </div>`;
 }
