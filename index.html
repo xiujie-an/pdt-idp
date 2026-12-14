@@ -1148,6 +1148,14 @@ function sameDeptFamily(name, d){
   let i=0; while(i<a.length&&i<b.length&&a[i]===b[i]) i++;
   return i>=5;
 }
+/* 产品线名规范化：错名对齐，含顿号的合成名视为无效选项 */
+function lineName(x){
+  const v=(x||"").trim();
+  if(!v) return "";
+  if(v==="北斗装备产品项目部") return "北斗装备产品线";
+  return v;
+}
+function lineValid(x){ const v=lineName(x); return !!v && v.indexOf("、")<0; }
 /* 部门归属判定：部级看同族，组级严格相等 */
 function deptMatch(name, d){
   if(!name||!d) return false;
@@ -3013,7 +3021,7 @@ function profileHTML(p, self){
   const names = seeName ? rd.map(r=>r.n) : [];
   const cellv = (v, bold) => v==null ? `<span class="tiny">—</span>`
     : `<span style="color:${v<3?"#FF9A3D":v>=4?"#3DDC97":"#E8F4FA"};font-variant-numeric:tabular-nums;${bold?"font-weight:700":""}">${v.toFixed(1)}</span>`;
-  const head = `<tr><th style="min-width:210px">能力项</th><th>自评</th><th>直属上级</th><th>周边</th>${seeName?names.map(n=>`<th style="min-width:74px">${esc(n)}</th>`).join(""):""}<th style="min-width:70px">整合分</th></tr>`;
+  const head = `<tr><th style="min-width:210px">能力项</th><th>自评</th><th>直属上级</th><th>周边</th>${seeName?names.map(n=>{const rr=rd.find(x=>x.n===n)||{};return `<th style="min-width:74px" title="${esc((rr.k||"")+" · "+(rr.at||"未记时间")+(rr.ver?" · "+rr.ver:""))}">${esc(n)}</th>`;}).join(""):""}<th style="min-width:70px">整合分</th></tr>`;
   const SE=scoreEdits()[p.name]||{};
   const itemRows = Object.entries(byDom).map(([d,arr])=>{
     const avg=(arr.reduce((a,b)=>a+b.score,0)/arr.length).toFixed(2);
@@ -3379,13 +3387,14 @@ function exportXls(dept, who){
   A += `</table>`;
 
   // B 评价人判断
-  let B = `<table><col width="80"><col width="80"><col width="62"><col width="62"><col width="40"><col width="230"><col width="230">`;
-  B += `<tr height="34"><td class="tt" colspan="7">${esc(title)} · 评价人判断</td></tr>`;
-  B += `<tr><th>被评人</th><th>评价人</th><th>关系</th><th>均分</th><th>题数</th><th>认为需要提升（3 项）</th><th>认为做得较好（3 项）</th></tr>`;
+  let B = `<table><col width="80"><col width="80"><col width="62"><col width="62"><col width="40"><col width="74"><col width="70"><col width="220"><col width="220">`;
+  B += `<tr height="34"><td class="tt" colspan="9">${esc(title)} · 评价人判断</td></tr>`;
+  B += `<tr><th>被评人</th><th>评价人</th><th>关系</th><th>均分</th><th>题数</th><th>测评时间</th><th>模型版本</th><th>认为需要提升（3 项）</th><th>认为做得较好（3 项）</th></tr>`;
   ps.forEach(p=>{
     (p.ratersDetail||[]).forEach(r=>{
       B += `<tr height="20"><td class="c">${esc(p.name)}</td><td class="c">${esc(r.n)}</td><td class="c">${esc(r.k)}</td>`
         + `<td class="n ${XC(r.mean)}">${XN(r.mean)}</td><td class="c">${r.cnt}</td>`
+        + `<td class="c">${esc(r.at||"—")}</td><td class="c">${esc(r.ver||"—")}</td>`
         + `<td class="l">${esc(r.weak.join("；"))}</td><td class="l">${esc(r.strong.join("；"))}</td></tr>`;
     });
   });
@@ -3790,6 +3799,7 @@ function tlRows(){
   rows.forEach(r=>{
     if(rm2[r.n]){ if(rm2[r.n].quiz!==undefined) r.quiz=rm2[r.n].quiz; }
     if(lm[r.n]) r.line=lm[r.n].line;
+    r.line=lineName(r.line);
     const p=ppl(r.n);
     r.p=p; r.done=!!(p&&p.at); r.nS=p?(p.nS||0):0; r.nB=p?(p.nB||0):0; r.nP=p?(p.nP||0):0;
     r.dept=(p&&p.dept)?p.dept:(r.dept||r.d||deptOf(r.n)||"");
@@ -3902,9 +3912,9 @@ function rosterHTML(){
   const all=tlRows(), rows=tlScope(all);
   const st=tlStat(rows), stAll=tlStat(all);
   const fs=S.tlf||"all", fr=S.tlr||"all", fq=(S.tlq||"").trim();
-  const lineSet=new Set(all.map(r=>r.line).filter(Boolean));
-  (DATA.depts||[]).forEach(x=>{ if(/产品线|项目部/.test(x.name||"")) lineSet.add(x.name); });
-  (DATA.people||[]).forEach(pp=>{ if(pp.line) lineSet.add(pp.line); });
+  const lineSet=new Set(all.map(r=>lineName(r.line)).filter(lineValid));
+  (DATA.depts||[]).forEach(x=>{ const nm=lineName(x.name); if(/产品线|项目部/.test(nm||"")&&lineValid(nm)) lineSet.add(nm); });
+  (DATA.people||[]).forEach(pp=>{ const nm=lineName(pp.line); if(lineValid(nm)) lineSet.add(nm); });
   const lines=[...lineSet].sort((a,b)=>a.localeCompare(b,"zh"));
   const hasNoLine=true;
   let fg=S.tlg||"all";
@@ -3928,7 +3938,7 @@ function rosterHTML(){
     return `<tr${p?` class="clk" onclick="if(!event.target.closest('button'))openDetail('${enc(r.n)}')"`:""}>
       <td style="white-space:nowrap"><b>${esc(r.n)}</b>${r.matched===false?` <span class="badge gray" style="font-size:10px">名册未匹配</span>`:""}
         <div class="tiny">${esc(r.e||"—")}<span class="m-only"> · ${esc(r.role||"")} · 自${r.nS||0}/上${r.nB||0}/周${r.nP||0}</span></div></td>
-      <td class="tiny m-hide" style="white-space:nowrap">${esc(r.line||"未填产品线")}</td>
+      <td class="tiny m-hide" style="white-space:nowrap">${esc(lineName(r.line)||"未填产品线")}</td>
       <td class="tiny m-hide" style="white-space:nowrap">${esc(r.role||"—")}${r.quiz?(r.quiz!==r.role?`<div class="tiny" style="color:#5f7c92">测评模型 ${esc(r.quiz)}</div>`:""):""}</td>
       <td class="m-hide" style="white-space:nowrap"><button class="idchip ${r.id==="PL"?"pl":"eng"}" onclick="tlTogglePL('${enc(r.n)}')" title="点一下切换 PL / 工程师">${r.id}</button></td>
       <td class="tiny m-hide" style="white-space:nowrap">${esc(r.dept||"—")}</td>
