@@ -724,13 +724,19 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 .tkpi{flex:0 0 116px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:10px 12px}
 .tkv{font-size:19px;font-weight:700;line-height:1.25;font-variant-numeric:tabular-nums;white-space:nowrap}
 .tkk{font-size:10.5px;color:#5f7c92;margin-top:3px;white-space:nowrap;letter-spacing:.2px}
+.tcur{font-size:11px;color:#8aa7bb;margin:0 0 6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,.05)}
+.tcur b{color:#E8F4FA;font-weight:600}
+.tcur a.addp{color:#00D4FF;cursor:pointer;margin-left:auto;border:1px solid rgba(0,212,255,.3);border-radius:12px;padding:1px 9px;font-size:10.5px}
+.tcur a.addp:hover{background:rgba(0,212,255,.12)}
+.tchip a.rm{color:#8a6d6d}
+.tchip a.rm:hover{color:#FF6B6B}
 </style>
 </head>
 <body>
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-14 18:40">v7.8</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-14 21:20">v7.9</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -1469,7 +1475,7 @@ function boot(){
     const _ms=mgrSubs(S.me);
     who.innerHTML=`<div class="n">${esc(S.me)}</div><div class="d">主管视角 · 直属下属 ${_ms.length} 人</div>`;
     nav.innerHTML=`<button class="on" onclick="go('mgrteam')">我的团队</button>
-      <button onclick="go('pool')">后备池</button>`;
+      <button onclick="go('talent')">人才盘点</button>`;
   }else if(S.role==="dept"){
     const _opts=scopeOpts(S.acc);
     const _lock=!!(S.acc&&S.acc.t==="mgr");
@@ -1481,7 +1487,6 @@ function boot(){
       <button onclick="go('deptplan')">提升计划</button>
       <button onclick="go('tasks')">测评任务</button>
       <button onclick="go('roster')">应评名册</button>
-      <button onclick="go('pool')">后备池</button>
       <button onclick="go('talent')">人才盘点</button>
       <button onclick="go('analysis')">数据分析</button>`;
   }else{
@@ -1491,7 +1496,6 @@ function boot(){
       <button onclick="go('roster')">应评名册</button>
       <button onclick="go('planboard')">提升计划总览</button>
       <button onclick="go('evals')">评价他人</button>
-      <button onclick="go('pool')">后备池</button>
       <button onclick="go('talent')">人才盘点</button>
       <button onclick="go('hranalysis')">数据分析</button>
       <button onclick="go('mgracct')">主管账号</button>`;
@@ -3371,8 +3375,8 @@ function backupBox(name, canEdit){
         <b style="color:#7f9cb0;font-size:12px;min-width:16px">${i+1}</b>
         <div style="flex:1"><div style="font-size:12.5px;line-height:1.6">${esc(x.t||"")}</div>${x.due?`<div class="tiny">计划完成 ${esc(x.due)}</div>`:""}</div>
         ${pill(x)}
-      </div>`).join("")||'<div class="tiny">还没有考察项，可到「后备池」为该后备添加。</div>'}
-      ${canEdit?`<div class="planbar"><button onclick="go('pool')">去后备池管理考察计划</button></div>`:""}
+      </div>`).join("")||'<div class="tiny">还没有考察项，可在下方「提升专项」里新增，与考察计划合并执行。</div>'}
+      ${canEdit&&S.role!=="emp"?`<div class="planbar"><button onclick="go('deptplan')">去提升计划里维护考察项</button></div>`:`<div class="tiny" style="margin-top:8px">考察项直接在上方「提升专项」里新增，与考察计划合并执行。</div>`}
     </div>
   </div>`;
 }
@@ -4153,6 +4157,39 @@ function tStat(arr){
   return {n:n, avg:avg, med:med, rate3:rate3, top:vs.filter(v=>v>=4).length, bad:vs.filter(v=>v<3).length};
 }
 function readyBandOf(p){ const sc=(p&&p.score!=null)?p.score:null; if(sc==null) return 3; if(sc>=4) return 0; if(sc>=3.5) return 1; if(sc>=3) return 2; return 3; }
+function compStatus(sc){
+  if(sc==null||!isFinite(sc)) return {l:"未测评",c:"#5f7c92"};
+  if(sc>=4) return {l:"完全胜任",c:"#3DDC97"};
+  if(sc>=3) return {l:"基本胜任",c:"#FFC857"};
+  return {l:"暂不胜任",c:"#FF6B6B"};
+}
+function talentSetRole(n0, role0, line0, isPL){
+  const nm=decodeURIComponent(n0), role=decodeURIComponent(role0), line=decodeURIComponent(line0||"");
+  const m=plAll(); m[nm]={role:role, line:line, isPL:!!isPL, at:Date.now(), by:"人才盘点"};
+  plSave(m); applyPl(); render();
+  toast(nm+" → "+role+(isPL?"（PL）":"（移出 PL）"));
+}
+function talentAdd(line0, role0){
+  const line=decodeURIComponent(line0), role=decodeURIComponent(role0);
+  const cand=talentScope().filter(p=>pRole(p)!==role).sort((a,b)=>(b.score||0)-(a.score||0));
+  const old=document.getElementById("ta-mask"); if(old) old.remove();
+  const m=document.createElement("div"); m.id="ta-mask";
+  m.style.cssText="position:fixed;inset:0;z-index:9999;background:rgba(4,12,20,.84);display:flex;align-items:flex-start;justify-content:center;padding:44px 20px;overflow:auto";
+  m.innerHTML=`<div style="background:#0b1926;border:1px solid rgba(0,212,255,.28);border-radius:14px;max-width:720px;width:100%;padding:20px 22px">
+    <div style="font-size:15px;font-weight:700;color:#E8F4FA">把谁调入「${esc(role)}」</div>
+    <div class="tiny" style="margin:6px 0 14px">${esc(line)} · 选中后立即改角色与产品线，并纳入应评名册</div>
+    <div style="max-height:420px;overflow:auto">
+    ${cand.length?cand.map(p=>{const cs=compStatus(p.score);return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 2px;border-top:1px solid rgba(255,255,255,.06)">
+      <span><b style="font-size:12.5px">${esc(p.name)}</b> <span class="tiny">${esc(pRole(p)||"")} · ${esc(p.dept||"")}</span></span>
+      <span style="display:flex;align-items:center;gap:10px"><span style="color:${cs.c};font-size:12px">${p.score!=null?p.score.toFixed(2):"—"} ${cs.l}</span>
+      <button class="btn" style="width:auto;padding:5px 12px;font-size:11.5px" onclick="talentSetRole('${enc(p.name)}','${enc(role)}','${enc(line)}',true)">调入</button></span>
+    </div>`}).join(""):'<div class="tiny">该范围内没有其他可选人员</div>'}
+    </div>
+    <div style="display:flex;justify-content:flex-end;margin-top:16px"><button class="btn ghost" style="width:auto;padding:8px 16px;font-size:12.5px" onclick="document.getElementById('ta-mask').remove()">关闭</button></div>
+  </div>`;
+  m.onclick=e=>{ if(e.target===m) m.remove(); };
+  document.body.appendChild(m);
+}
 function talentDept(){ return S.role==="hr" ? (S.talentDept||S.dept||"") : (S.dept||""); }
 function talentScope(){
   const d=talentDept();
@@ -4177,8 +4214,11 @@ function talentBackup(n0, role0, line0){
     {t:"跟随在岗"+role+"参与一个完整项目周期", due:"", st:0},
     {t:"由直属上级做一次角色就绪度复盘", due:"", st:0}];
   j.backups.push({id:Date.now(), name:name, emp:p.emp||"", plan:plan});
-  poolSave(m); render();
-  toast("已为 "+name+" 建立 "+role+" 潜能考察计划（3 项）");
+  poolSave(m);
+  if(S.page!=="detail") navPush();
+  S.sel=name; S.page="detail"; render();
+  window.scrollTo({top:0,behavior:"smooth"});
+  toast("已为 "+name+" 建立 "+role+" 考察计划（3 项），可在此页细化");
 }
 function talentHTML(){
   const d=talentDept();
@@ -4204,17 +4244,26 @@ function talentHTML(){
     o.arr.forEach(p=>{ const r=pRole(p)||"未指定角色"; if(!roles.has(r)) roles.set(r,[]); roles.get(r).push(p); });
     const roleArr=[...roles.entries()].map(kv=>({r:kv[0],arr:kv[1],s:tStat(kv[1])})).sort((a,b)=>b.arr.length-a.arr.length);
     const blocks=roleArr.map(ro=>{
+      const holder=ro.arr.slice().sort((x,y)=>(y.score||0)-(x.score||0))[0]||{};
+      const hs=compStatus(holder.score);
       const rows=READY_BANDS.map(b=>{
         const list=ro.arr.filter(p=>readyBandOf(p)===b.k);
         if(!list.length) return "";
         return '<div class="trow"><span class="tlbl" style="color:'+b.c+'">'+b.n+' '+list.length+'</span><span class="tchips">'+
-          list.sort((x,y)=>(y.score||0)-(x.score||0)).map(p=>
-            '<span class="tchip">'+esc(p.name)+' <i>'+((p.score!=null)?p.score.toFixed(2):"—")+'</i>'+
+          list.sort((x,y)=>(y.score||0)-(x.score||0)).map(p=>{
+            const cs=compStatus(p.score);
+            return '<span class="tchip" title="'+cs.l+'">'+esc(p.name)+' <i>'+((p.score!=null)?p.score.toFixed(2):"—")+'</i>'+
+            '<em style="color:'+cs.c+';font-style:normal;font-size:10.5px">'+cs.l+'</em>'+
             '<a onclick="talentOpen(\''+enc(p.name)+'\')">档案</a>'+
-            '<a class="bk-go" onclick="talentBackup(\''+enc(p.name)+'\',\''+enc(ro.r)+'\',\''+enc(o.l)+'\')">定考察</a></span>'
-          ).join("")+'</span></div>';
+            '<a class="bk-go" onclick="talentBackup(\''+enc(p.name)+'\',\''+enc(ro.r)+'\',\''+enc(o.l)+'\')">定考察</a>'+
+            '<a class="rm" onclick="talentSetRole(\''+enc(p.name)+'\',\''+enc(PL2ENG[ro.r]||"其他")+'\',\''+enc(o.l)+'\',false)">移出</a></span>';
+          }).join("")+'</span></div>';
       }).join("");
-      return '<div class="tblock"><div class="thd"><b>'+esc(ro.r)+'</b><span>'+ro.arr.length+' 人 · 均分 '+ro.s.avg.toFixed(2)+' · 达标 '+(ro.s.rate3*100).toFixed(0)+'%</span></div>'+rows+'</div>';
+      return '<div class="tblock">'+
+        '<div class="thd"><b>'+esc(ro.r)+'</b><span>'+ro.arr.length+' 人 · 均分 '+ro.s.avg.toFixed(2)+' · 达标 '+(ro.s.rate3*100).toFixed(0)+'%</span></div>'+
+        '<div class="tcur">当前在岗：<b>'+esc(holder.name||"—")+'</b> <span style="color:'+hs.c+'">'+(holder.score!=null?holder.score.toFixed(2):"—")+' '+hs.l+'</span>'+
+          '<a class="addp" onclick="talentAdd(\''+enc(o.l)+'\',\''+enc(ro.r)+'\')">+ 加人</a></div>'+
+        rows+'</div>';
     }).join("");
     return '<div class="card" style="margin-top:14px"><div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px">'+
       '<div style="font-size:14px;font-weight:700;color:#E8F4FA">'+esc(o.l)+'</div>'+
@@ -4229,9 +4278,12 @@ function talentHTML(){
 function isLineViewer(p){ return /项目经理|PDT\s*Leader|PDTLeader|产品线总经理/i.test((pRole(p)||"")+(p&&p.post?p.post:"")); }
 function lineViewHTML(){
   const me=ppl(S.me)||{};
-  const line=pLine(me)||"";
+  const allLines=[...new Set((DATA.people||[]).map(p=>pLine(p)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"zh"));
+  const line=S.lvLine||pLine(me)||allLines[0]||"";
   const all=(DATA.people||[]).filter(p=>(pLine(p)||"")===line);
-  const head='<h1>产品线分析 · '+esc(line||"未指定产品线")+'</h1><div class="sub">'+esc(pRole(me)||"")+'视角 · 覆盖 '+all.length+' 人 · 数据截至 '+DATA.date+'</div>';
+  const sw='<select onchange="S.lvLine=this.value;render()" style="background:#0d1c26;color:#E8F4FA;border:1px solid rgba(0,212,255,.25);border-radius:8px;padding:7px 10px;font-size:12px">'+
+    allLines.map(l=>'<option value="'+esc(l)+'"'+(l===line?" selected":"")+'>'+esc(l)+'</option>').join("")+'</select>';
+  const head='<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap"><div><h1>产品线分析 · '+esc(line||"未指定产品线")+'</h1><div class="sub">'+esc(pRole(me)||"")+'视角 · 覆盖 '+all.length+' 人 · 数据截至 '+DATA.date+' · 可切换产品线看各角色胜任状态</div></div>'+sw+'</div>';
   if(!line) return head+'<div class="card" style="padding:20px;margin-top:14px"><div class="tiny">你的档案还没有关联产品线，请联系 HR 在产品线字段中补充。</div></div>';
   if(!all.length) return head+'<div class="card" style="padding:20px;margin-top:14px"><div class="tiny">该产品线下暂无测评人员。</div></div>';
 
@@ -4250,18 +4302,22 @@ function lineViewHTML(){
     const ps=tStat(peer);
     const diff=o.s.avg-ps.avg;
     const dc=diff>=0.15?"#3DDC97":diff<=-0.15?"#FF6B6B":"#8aa7bb";
-    return ['<b>'+esc(o.r)+'</b>', o.arr.length, anaChip(o.s.avg), o.s.med.toFixed(2), (o.s.rate3*100).toFixed(0)+"%",
+    const holder=o.arr.slice().sort((x,y)=>(y.score||0)-(x.score||0))[0]||{};
+    const cs=compStatus(holder.score);
+    return ['<b>'+esc(o.r)+'</b>', esc(holder.name||"—")+' <span style="color:'+cs.c+';font-size:11px">'+cs.l+'</span>',
+      o.arr.length, anaChip(o.s.avg), (o.s.rate3*100).toFixed(0)+"%",
       '<span style="color:'+dc+'">'+(diff>=0?"+":"")+diff.toFixed(2)+'</span>',
       '<span class="tiny">'+esc(((tWeak(o.arr,1)[0]||{}).name)||"—")+'</span>'];
   });
-  const roleTable=anaTable([["角色"],["人数",1],["均分",1],["中位数",1],["达标率",1],["对比公司同角色",1],["最需提升"]],roleRows);
+  const roleTable=anaTable([["角色"],["当前在岗 / 胜任状态"],["人数",1],["均分",1],["达标率",1],["对比公司同角色",1],["最需提升"]],roleRows);
 
   const memRows=all.slice().sort((a,b)=>(b.score||0)-(a.score||0)).map(p=>[
     '<a onclick="talentOpen(\''+enc(p.name)+'\')" style="color:#00D4FF;cursor:pointer">'+esc(p.name)+'</a>',
     esc(pRole(p)||"")+' <span class="tiny">'+esc(p.dept||"")+'</span>',
-    anaChip(p.score), esc(p.grade||"")+' <span class="tiny">'+esc(p.weak&&p.weak[0]?p.weak[0].name:"")+'</span>'
+    anaChip(p.score), '<span style="color:'+compStatus(p.score).c+'">'+compStatus(p.score).l+'</span>',
+    '<span class="tiny">'+esc(p.weak&&p.weak[0]?p.weak[0].name:"—")+'</span>'
   ]);
-  const memTable=anaTable([["姓名"],["角色 / 部门"],["综合分",1],["等级 / 最需提升"]],memRows);
+  const memTable=anaTable([["姓名"],["角色 / 部门"],["综合分",1],["胜任状态"],["最需提升"]],memRows);
 
   const weak=tWeak(all,6);
   const weakBars=weak.length?weak.map(w=>'<div style="margin-top:9px"><div style="display:flex;justify-content:space-between;font-size:12px"><span>'+esc(w.name)+'</span><span class="tiny">'+w.n+' 人 · 均 '+w.avg.toFixed(2)+'</span></div>'+
