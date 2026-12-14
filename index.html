@@ -1333,17 +1333,15 @@ function loginMgr(){
   const u=$('#in-mgruser').value.trim(), w=$('#in-mgrpwd').value;
   if(!u) return err("请填写姓名");
   if(!w) return err("请填写密码");
-  let a=accByUser(u);
-  if(a && a.h===hashPw(w) && a.on!==false && (a.t==="mgr" || a.mgr)){
-    S={role:"mgr", me:u, page:"mgrteam", dept:"", sel:"", edit:null, acc:a};
-    saveSess(); return boot();
-  }
-  const mypwd=(function(){ try{ return localStorage.getItem("pdt_mgr_pw_"+u)||""; }catch(e){ return ""; } })();
-  if(mypwd && mypwd===hashPw(w) && mgrSubs(u).length){
-    S={role:"mgr", me:u, page:"mgrteam", dept:"", sel:"", edit:null, acc:{u:u,t:"mgr"}};
-    saveSess(); return boot();
-  }
-  return err("姓名或密码不正确。初始密码 hc2026；若无此账号请找 HR 开通主管权限");
+  const a=accByUser(u);
+  const isM=a && a.on!==false && (a.t==="mgr" || a.mgr===true);
+  if(!isM) return err("该姓名不在主管名单，或账号未开通。请找 HR 核对员工表的「直属上级」");
+  let local="";
+  try{ local=localStorage.getItem("pdt_mgr_pw_"+u)||""; }catch(e){}
+  const ok = local ? (hashPw(w)===local) : (w==="hc2026" || a.h===hashPw(w));
+  if(!ok) return err(local?"密码不正确（如忘记，可找 HR 重置为初始密码 hc2026）":"密码不正确。初始密码 hc2026，或沿用你的部门账号密码");
+  S={role:"mgr", me:u, page:"mgrteam", dept:"", sel:"", edit:null, acc:a};
+  saveSess(); boot();
 }
 function loginHR(){
   const u=$('#in-hruser').value.trim()||"admin", w=$('#in-hrpwd').value;
@@ -1400,7 +1398,8 @@ function boot(){
       <button onclick="go('roster')">应评名册</button>
       <button onclick="go('planboard')">提升计划总览</button>
       <button onclick="go('evals')">评价他人</button>
-      <button onclick="go('pool')">后备池</button>`;
+      <button onclick="go('pool')">后备池</button>
+      <button onclick="go('mgracct')">主管账号</button>`;
   }
   render();
   painSyncLater();
@@ -1409,7 +1408,7 @@ function painSyncLater(){ paintSync(); if(S.role!=="emp") pullRemote(); }
 /* ---------- 下钻与返回 ---------- */
 const PAGE_NAME={profile:"我的档案",plan:"我的提升计划",mytest:"我的测评",evals:"评价他人",tasks:"测评任务",
   board:"团队看板",members:"成员明细",deptplan:"提升计划",all:"全员名录",hrprog:"测评进度",hrdept:"部门进度",
-  rolelist:"角色清单",roster:"应评名册",planboard:"提升计划总览",detail:"个人档案",weights:"领域权重",pool:"后备池",mgrteam:"我的团队"};
+  rolelist:"角色清单",roster:"应评名册",planboard:"提升计划总览",detail:"个人档案",weights:"领域权重",pool:"后备池",mgrteam:"我的团队",mgracct:"主管账号"};
 /* 需要显示返回条的下钻页 */
 const DRILL_PAGES={members:1,deptplan:1,detail:1,rolelist:1,weights:1,hrdept:1};
 function snapNow(){ return {page:S.page,dept:S.dept,sel:S.sel,mf:S.mf,rs:S.rs,rlf:S.rlf,tls:S.tls,
@@ -1637,6 +1636,7 @@ function render(){
   else if(S.page==="detail") b=memberDetailHTML(S.sel);
   else if(S.page==="weights") b=weightsHTML();
   else if(S.page==="mgrteam") b=mgrHTML();
+  else if(S.page==="mgracct") b=mgrAcctHTML();
   v.innerHTML=(S.page==="quiz"?"":entryHTML())+drillBar(S.page)+b;
   if(S.page==="weights") wPreview();
   wrapTables();
@@ -2980,7 +2980,7 @@ function profileHTML(p, self){
     </div>
     ${S.role!=="emp"?`<div style="display:flex;gap:10px">
       <button class="btn ghost" style="width:auto;padding:9px 16px;font-size:12.5px" onclick="exportXls('${enc(p.dept)}','${enc(p.name)}')">导出该员工 Excel</button>
-      <button class="btn ghost" style="width:auto;padding:9px 16px;font-size:12.5px" onclick="plEdit('${enc(p.name)}')">调整角色 / 产品线</button></div>`:""}
+      ${(S.role==="hr"||S.role==="dept")?`<button class="btn ghost" style="width:auto;padding:9px 16px;font-size:12.5px" onclick="plEdit('${enc(p.name)}')">调整角色 / 产品线</button>`:""}</div>`:""}
   </div>
 
   ${S.role==="hr"?`<div class="se-bar">
@@ -3439,6 +3439,22 @@ function changeMgrPw(){
   try{ localStorage.setItem("pdt_mgr_pw_"+S.me, hashPw(a)); }catch(e){}
   toast("密码已更新，本机下次用新密码登录");
 }
+function mgrAcctHTML(){
+  const rows=DATA.accounts.filter(a=>a.t==="mgr"||a.mgr===true).map(a=>{ const n=mgrSubs(a.u).length; return {u:a.u, n:n, fresh:a.t==="mgr"}; }).sort((x,y)=>y.n-x.n||x.u.localeCompare(y.u,"zh"));
+  const tot=rows.reduce((a,x)=>a+x.n,0);
+  return `<h1>主管账号 <span class="tiny" style="font-weight:400">共 ${rows.length} 个账号</span></h1>
+  <div class="sub">按员工表「直属上级」自动开通 · 初始密码统一 hc2026 · 主管可自行改密 · 可见范围仅限直属下属这一层</div>
+  <div class="kpi sec">
+    <div class="card kpi-c"><b>${rows.length}</b><span>主管账号数</span></div>
+    <div class="card kpi-c"><b style="color:var(--cyan)">${tot}</b><span>覆盖在档下属</span></div>
+    <div class="card kpi-c"><b>${rows.filter(x=>x.fresh).length}</b><span>本次新开</span></div>
+  </div>
+  <div class="card" style="padding:6px 14px 10px"><div class="tw"><table>
+    <thead><tr><th>主管</th><th>在档直属下属</th><th>账号来源</th><th>初始密码</th><th>状态</th></tr></thead><tbody>
+    ${rows.map(x=>`<tr><td><b>${esc(x.u)}</b></td><td class="num">${x.n}</td><td class="tiny">${x.fresh?"本次新开":"沿用原部门账号（密码不变）"}</td><td class="tiny">hc2026</td><td><span class="badge g2">已开通</span></td></tr>`).join("")}
+    </tbody></table></div></div>
+  <div class="card" style="padding:14px 16px;margin-top:12px"><div class="tiny" style="line-height:1.9">开通口径：员工表中作为「直属上级」出现的人。名单随员工表变化，下次取数自动增减。新主管找 HR 报备后由系统自动列出，无需单独建表。</div></div>`;
+}
 function mgrHTML(){
   const ms=mgrSubs(S.me), st=statsOf(ms);
   const noB=ms.filter(p=>p.at&&!(p.nB>0)).length, noP=ms.filter(p=>p.at&&!(p.nP>0)).length;
@@ -3448,10 +3464,10 @@ function mgrHTML(){
     <div><button class="btn ghost" style="width:auto;padding:9px 16px;font-size:12.5px" onclick="changeMgrPw()">修改密码</button></div>
   </div>`;
   const kpi=`<div class="kpi sec">
-    <div class="card kpi-c" onclick="go('mgrteam')"><b>${ms.length}</b><span>直属下属</span></div>
-    <div class="card kpi-c" onclick="go('mgrteam')"><b style="color:var(--cyan)">${st.avg.toFixed(2)}</b><span>团队综合均分</span></div>
-    <div class="card kpi-c" onclick="go('mgrteam')"><b style="color:var(--red)">${st.lv["待发展"]||0}</b><span>待发展人数</span></div>
-    <div class="card kpi-c" onclick="go('mgrteam')"><b style="color:#FFD166">${noB} / ${noP}</b><span>缺上级评 / 缺周边评</span></div>
+    <div class="card kpi-c"><b>${ms.length}</b><span>直属下属</span></div>
+    <div class="card kpi-c"><b style="color:var(--cyan)">${st.avg.toFixed(2)}</b><span>团队综合均分</span></div>
+    <div class="card kpi-c"><b style="color:var(--red)">${st.lv["待发展"]||0}</b><span>待发展人数</span></div>
+    <div class="card kpi-c"><b style="color:#FFD166">${noB} / ${noP}</b><span>缺上级评 / 缺周边评</span></div>
   </div>`;
   if(!ms.length) return head+`<div class="card" style="padding:28px;text-align:center"><div class="tiny">暂无直属下属。若名单有误，请找 HR 核对员工表里的「直属上级」。</div></div>`;
   return head+kpi+memberTable(ms)+`<div class="card" style="padding:14px 16px;margin-top:12px"><div class="tiny" style="line-height:1.9">点姓名看下属档案与提升计划；档案里「直属上级」列每题右侧「改」可修正该项原始分，综合分自动重算并写入多维表格。</div></div>`;
@@ -3469,7 +3485,7 @@ function memberTable(ms){
       <td><div class="bar"><i style="width:${dv(p).s/5*100}%;background:${GC[dv(p).g]}"></i></div></td>
       <td class="tiny" style="max-width:150px">${esc(p.weak[0].name)} <span style="color:#FF9A3D">${p.weak[0].score.toFixed(1)}</span></td>
       <td class="tiny" style="max-width:150px">${esc(p.strong[0].name)} <span style="color:#3DDC97">${p.strong[0].score.toFixed(1)}</span></td>
-      <td style="white-space:nowrap;text-align:right"><button class="btn ghost" style="width:auto;padding:4px 9px;font-size:11px" onclick="event.stopPropagation();plEdit('${enc(p.name)}')">调整</button></td>
+      <td style="white-space:nowrap;text-align:right">${(S.role==="hr"||S.role==="dept")?`<button class="btn ghost" style="width:auto;padding:4px 9px;font-size:11px" onclick="event.stopPropagation();plEdit('${enc(p.name)}')">调整</button>`:""}</td>
     </tr>`).join("")}
     </tbody></table></div></div>`;
 }
