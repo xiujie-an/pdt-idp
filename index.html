@@ -730,7 +730,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-14 18:20">v7.8</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-14 18:40">v7.8</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -3656,6 +3656,8 @@ function zoneOf(p){
   for(const c of D_CATS) if(sh.indexOf(c)>=0) return c;   /* 部门名无品类时按所属角色模型归域 */
   return sh||"其他";
 }
+const ROLE_LAYER_RE=/PL$|项目经理|代表$/;
+function isRoleLayer(p){ const r=pRole(p)||""; return ROLE_LAYER_RE.test(r); }
 function zoneGroups(ms){
   const g={};
   ms.forEach(p=>{ const z=zoneOf(p); (g[z]=g[z]||[]).push(p); });
@@ -3745,7 +3747,7 @@ function barRows(rows,limit){
 
 function zoneCompare(zones){
   return `<div class="sec">
-    <div class="sec-t">领域对比 <small>${zones.length} 个领域，横向看人数与能力水位</small></div>
+    <div class="sec-t">领域对比 <small>${zones.length} 个领域 · 仅统计本部门内角色为 PL / 项目经理 / 代表的 ${zones.reduce((a,g)=>a+g.ms.length,0)} 人</small></div>
     <div class="card" style="padding:6px 14px 10px"><div class="tw"><table>
       <thead><tr><th>领域</th><th>人数</th><th>均分</th><th>达标率</th><th>卓越 + 优秀</th><th>待发展</th><th>最需提升</th></tr></thead>
       <tbody>${zones.map((g,i)=>{const st=statsOf(g.ms); const w=st.weak[0]; return `<tr class="clk" onclick="document.getElementById('zone-z${i}').scrollIntoView({behavior:'smooth'})">
@@ -3787,7 +3789,8 @@ function boardHTML(name){
   const ms=deptPpl(name);
   const st=statsOf(ms);
   const shorts=[...new Set(ms.map(p=>p.short))];
-  const zones=zoneGroups(ms);
+  const zoneMs=ms.filter(isRoleLayer);
+  const zones=zoneGroups(zoneMs);
   const multi=zones.length>=2&&ms.length>=6;
   const weakAll=st.rows.filter(r=>r.avg<3).length;
   const head=`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap">
