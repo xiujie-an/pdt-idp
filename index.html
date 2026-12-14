@@ -3648,7 +3648,7 @@ function boardHTML(name){
     </div>
   </div>`;
   const headKpi=`<div class="kpi sec">
-    <div class="card kpi-c" style="cursor:pointer" onclick="openMembers('${enc(name)}','all')"><b>${ms.length}</b><span>在册测评人数</span></div>
+    <div class="card kpi-c" style="cursor:pointer" onclick="openMembers('${enc(name)}','all')"><b>${ms.length} <span style="font-size:13px;color:#7f9cb0;font-weight:400">/ ${deptNames(name).length}</span></b><span>已测评 / 在册</span></div>
     <div class="card kpi-c" style="cursor:pointer" onclick="openMembers('${enc(name)}','all')"><b style="color:var(--cyan)">${st.avg.toFixed(2)}</b><span>团队综合均分</span></div>
     <div class="card kpi-c" style="cursor:pointer" onclick="openMembers('${enc(name)}','top')"><b style="color:var(--green)">${(st.lv["卓越"]||0)+(st.lv["优秀"]||0)}</b><span>卓越 + 优秀</span></div>
     <div class="card kpi-c" style="cursor:pointer" onclick="openMembers('${enc(name)}','bad')"><b style="color:var(--red)">${st.lv["待发展"]||0}</b><span>待发展人数</span></div>
