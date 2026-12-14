@@ -712,7 +712,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-15 13:40">v7.0</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-15 14:20">v7.1</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -1121,11 +1121,49 @@ function deptTitle(d){
   return d&&d.indexOf('@G:')===0 ? d.slice(3)+' · 全部部门' : (d||'');
 }
 function deptPpl(d){ return deptNames(d).map(ppl).filter(Boolean); }
+/* 部门同族判定：部名与其下属组名（如 智能装备PDU结构部 → 智能装备结构一组）视为同一部门 */
+function sameDeptFamily(name, d){
+  if(!name||!d) return false;
+  if(name===d) return true;
+  const a=(d||"").replace(/PDU/g,""), b=(name||"").replace(/PDU/g,"");
+  let i=0; while(i<a.length&&i<b.length&&a[i]===b[i]) i++;
+  return i>=5;
+}
+/* 部门归属判定：部级看同族，组级严格相等 */
+function deptMatch(name, d){
+  if(!name||!d) return false;
+  const deptLevel=/部$/.test(d)||d.indexOf("PDU")>=0;
+  return deptLevel ? sameDeptFamily(name, d) : name===d;
+}
+/* 部门成员统一解析：产品线照旧，部级按同族展开（覆盖下属各组的在册人员） */
+function deptMemberNames(d){
+  const s=new Set();
+  if(!d) return s;
+  if(isPMDept(d)){ pmPpl(d).forEach(p=>s.add(p.name)); return s; }
+  if(d.indexOf("@G:")===0){
+    const g=d.slice(3);
+    (DATA.people||[]).forEach(p=>{ if(p.l2===g) s.add(p.name); });
+    (DATA.staff||[]).forEach(x=>{ if(x.pdu===g) s.add(x.n); });
+    return s;
+  }
+  const x=(DATA.depts||[]).find(y=>y.name===d);
+  if(x) (x.members||[]).forEach(n=>s.add(n));
+  /* 部级（XX部 / 含 PDU）：把下属各组一并纳入；组级只算本组，避免越权 */
+  const deptLevel=/部$/.test(d)||d.indexOf("PDU")>=0;
+  if(deptLevel){
+    (DATA.staff||[]).forEach(st=>{ if(st.n&&st.dept&&sameDeptFamily(st.dept,d)) s.add(st.n); });
+    (DATA.people||[]).forEach(p=>{ if(sameDeptFamily(p.dept||"",d)) s.add(p.name); });
+  }else{
+    (DATA.staff||[]).forEach(st=>{ if(st.n&&st.dept===d) s.add(st.n); });
+    (DATA.people||[]).forEach(p=>{ if(p.dept===d) s.add(p.name); });
+  }
+  return s;
+}
 /* 有名单、无测评档案时的空态：列出待测评名单并直达测评任务 */
 function staffOf(d){
   const all=DATA.staff||[]; if(!all.length||!d) return [];
   if(d.indexOf("@G:")===0){ const g=d.slice(3); return all.filter(x=>x.pdu===g); }
-  return all.filter(x=>x.dept===d);
+  return all.filter(x=>deptMatch(x.dept,d));
 }
 function pendingHTML(name){
   let rows=orgRowsOf(name);
@@ -2410,9 +2448,10 @@ function poolOf(d){ return poolAll()[d]||{}; }
 function poolJobs(d,sel){
   sel=sel||"all";
   const store=poolOf(d), out=[];
+  const memb=deptMemberNames(d);
   DATA.people.forEach(p=>{
     if(!/PL/.test(pRole(p)||"")) return;
-    const inD = d.indexOf("@G:")===0 ? p.l2===d.slice(3) : p.dept===d;
+    const inD = d.indexOf("@G:")===0 ? p.l2===d.slice(3) : memb.has(p.name);
     if(!inD) return;
     if(sel!=="all"&&p.dept!==sel) return;
     out.push({name:p.name, role:pRole(p), p, backups:(store[p.name]&&store[p.name].backups)||[], manual:false});
@@ -3806,7 +3845,23 @@ function tlScope(rows){
     const g=d.slice(3);
     return rows.filter(r=>{ const p=ppl(r.n); const l2=p?p.l2:deptL2(r.dept||r.d||""); return l2===g; });
   }
-  return rows.filter(r=>{ const p=ppl(r.n); return (r.dept||r.d||"")===d || (p&&p.dept===d); });
+  const names=deptMemberNames(d);
+  const out=rows.filter(r=>{
+    const p=ppl(r.n);
+    return names.has(r.n) || deptMatch(r.dept||r.d||"", d) || (p&&deptMatch(p.dept||"", d));
+  });
+  /* 已测评但不在应评名单里的人也要出现在本部门清单里 */
+  const have=new Set(out.map(r=>r.n));
+  (DATA.people||[]).forEach(p=>{
+    if(have.has(p.name)||!names.has(p.name)) return;
+    have.add(p.name);
+    const role=pRole(p)||p.short||"";
+    out.push({n:p.name, e:p.emp||"", d:p.dept||d, dept:p.dept||d, line:p.line||"",
+      role:role, quiz:ROLE_QUIZ[role]!==undefined?ROLE_QUIZ[role]:role, g:"", grp:"已测评·不在名单",
+      np1:((p.ratersDetail||[]).find(x=>x.k==="直属上级"||x.k==="上级")||{}).n||"",
+      id:idTag(role), p:p, done:!!p.at, nS:p.nS||0, nB:p.nB||0, nP:p.nP||0, matched:true});
+  });
+  return out;
 }
 function rosterDrill(k){
   S.tls=k; render();
@@ -3824,8 +3879,11 @@ function rosterHTML(){
   const all=tlRows(), rows=tlScope(all);
   const st=tlStat(rows), stAll=tlStat(all);
   const fs=S.tlf||"all", fr=S.tlr||"all", fq=(S.tlq||"").trim();
-  const lines=[...new Set(rows.map(r=>r.line).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"zh"));
-  const hasNoLine=rows.some(r=>!r.line);
+  const lineSet=new Set(all.map(r=>r.line).filter(Boolean));
+  (DATA.depts||[]).forEach(x=>{ if(/产品线|项目部/.test(x.name||"")) lineSet.add(x.name); });
+  (DATA.people||[]).forEach(pp=>{ if(pp.line) lineSet.add(pp.line); });
+  const lines=[...lineSet].sort((a,b)=>a.localeCompare(b,"zh"));
+  const hasNoLine=true;
   let fg=S.tlg||"all";
   if(fg!=="all"&&fg!=="未填产品线"&&lines.indexOf(fg)<0) fg="all";
   const grps=[];
@@ -3839,6 +3897,8 @@ function rosterHTML(){
   if(S.tls==="undone") view=view.filter(r=>!r.done);
   if(S.tls==="done") view=view.filter(r=>r.done);
   if(S.tls==="nomatch") view=view.filter(r=>r.matched===false);
+  /* 已测评的排前面：先看已评，再定位还差谁 */
+  view=[...view].sort((a,b)=>(b.done?1:0)-(a.done?1:0));
   const list=view.map(r=>{
     const p=r.p, v=p?dv(p):null;
     const miss=tlGapText(r);
@@ -3906,8 +3966,8 @@ function rosterHTML(){
       <div class="card" style="padding:14px 18px">
         <div style="display:flex;gap:9px;flex-wrap:wrap;align-items:center">
           <select id="tl-g" style="background:#0d1c26;color:#E8F4FA;border:1px solid rgba(0,212,255,.25);border-radius:9px;padding:9px 11px;font-size:12.5px;outline:none">
-            ${lines.map(g=>`<option value="${esc(g)}">${esc(g)}</option>`).join("")}
             <option value="未填产品线">未填产品线</option>
+            ${lines.map(g=>`<option value="${esc(g)}">${esc(g)}</option>`).join("")}
           </select>
           <select id="tl-role" style="background:#0d1c26;color:#E8F4FA;border:1px solid rgba(0,212,255,.25);border-radius:9px;padding:9px 11px;font-size:12.5px;outline:none">
             ${ALL_ROLES.map(r=>`<option value="${esc(r)}">${esc(r)}</option>`).join("")}
@@ -3948,7 +4008,7 @@ function tlAdd(){
   const quiz=ROLE_QUIZ[role]!==undefined?ROLE_QUIZ[role]:role;
   const a=tlAdj();
   if(tlRows().some(r=>r.n===name&&r.role===role)){ toast(name+" 已在「"+role+"」清单里"); return; }
-  const dOf=deptOf(name);
+  const dOf=(S.role==="dept"&&S.dept)?S.dept:(deptOf(name)||"");
   const ros=(DATA.roster||[]).find(x=>x.n===name)||{};
   a.adds.push({g:"", line:(line==="未填产品线"?"":line), grp:"调整新增", role:role, quiz:quiz, n:name,
     e:p?(p.emp||p.e||""):(ros.e||""), d:dOf, matched:!!(ppl(name)||ros.n)});
