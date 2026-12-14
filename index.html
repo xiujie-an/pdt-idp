@@ -712,7 +712,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-12 15:05">v6.3</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-14 11:40">v6.4</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -1344,7 +1344,7 @@ function boot(){
   if(S.role==="emp"){
     const p=ppl(S.me);
     if(p){
-      who.innerHTML=`<div class="n">${esc(p.name)}</div><div class="d">${esc(p.short)} · ${esc(p.dept)}</div>`;
+      who.innerHTML=`<div class="n">${esc(p.name)}</div><div class="d">${esc(pRole(p))} · ${esc(pLine(p)||p.dept)}</div>`;
       nav.innerHTML=`<button class="on" onclick="go('profile')">我的档案</button>
         <button onclick="go('plan')">我的提升计划</button>
         <button onclick="go('mytest')">我的测评</button>
@@ -1449,7 +1449,8 @@ function plLines(){
   try{ allLines().forEach(x=>{ if(x) s.add(x); }); }catch(e){}
   return [...s].sort((a,b)=>a.localeCompare(b,"zh"));
 }
-function plEdit(name){
+function plEdit(n0){
+  const name=decodeURIComponent(n0);
   const p=ppl(name)||(DATA.roster||[]).find(x=>x.n===name)||{};
   const role0=pRole(p)||"", line0=pLine(p), isPL0=/PL$/.test(role0);
   const old=document.getElementById("pl-mask"); if(old) old.remove();
@@ -1848,7 +1849,7 @@ function mytestHTML(){
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap">
         <div><div class="tiny" style="color:#3DDC97;margin-bottom:6px">已完成测评</div>
           <div style="font-size:15px;color:#E8F4FA;line-height:1.9">
-            ${esc(p.short)} · 综合 <b style="color:#00D4FF;font-size:19px">${dv(p).s.toFixed(2)}</b>
+            ${esc(pRole(p))} · ${esc(pLine(p)||"未填产品线")} · 综合 <b style="color:#00D4FF;font-size:19px">${dv(p).s.toFixed(2)}</b>
             <span class="badge ${GRADE[dv(p).g]||'gray'}">${esc(dv(p).g)}</span></div>
           <div class="tiny" style="margin-top:8px">测评时间 ${esc(p.at||"—")}｜模型版本 ${esc(p.ver||"—")}｜周期 ${esc(p.cyc||"—")}｜评价份数 ${p.nS+p.nB+p.nP} 份</div>
         </div>
@@ -2300,11 +2301,11 @@ function poolJobs(d,sel){
   sel=sel||"all";
   const store=poolOf(d), out=[];
   DATA.people.forEach(p=>{
-    if(!/PL/.test(p.short||"")) return;
+    if(!/PL/.test(pRole(p)||"")) return;
     const inD = d.indexOf("@G:")===0 ? p.l2===d.slice(3) : p.dept===d;
     if(!inD) return;
     if(sel!=="all"&&p.dept!==sel) return;
-    out.push({name:p.name, role:p.short, p, backups:(store[p.name]&&store[p.name].backups)||[], manual:false});
+    out.push({name:p.name, role:pRole(p), p, backups:(store[p.name]&&store[p.name].backups)||[], manual:false});
   });
   Object.keys(store).forEach(n=>{
     if(out.some(o=>o.name===n)) return;
@@ -2862,10 +2863,11 @@ function profileHTML(p, self){
         ${dsp.local?'<span class="badge gray" title="本机新提交，同步后成为正式分">本机最新</span>':""}
         <span class="badge ${((p.nS+p.nB+p.nP)>=3?'g2':((p.nS+p.nB+p.nP)===2?'g3':((p.nS+p.nB+p.nP)===1?'g4':'gray')))}" title="自评 ${p.nS} 份 · 上级 ${p.nB} 份 · 周边 ${p.nP} 份">${p.nS+p.nB+p.nP} 份评价</span>
         ${p.bias==="是"?'<span class="badge gray">存在认知偏差</span>':""}</h1>
-      <div class="sub">${esc(p.post)} · ${esc(p.dept)}${p.orgDept&&p.orgDept!==p.dept?`<span class="tiny" style="margin-left:4px">（原 ${esc(p.orgDept)}）</span>`:""} · 工号 ${esc(p.emp)} · ${esc(p.model)}</div>
+      <div class="sub">${esc(pRole(p))}${pLine(p)?" · "+esc(pLine(p)):""} · ${esc(p.dept)}${p.orgDept&&p.orgDept!==p.dept?`<span class="tiny" style="margin-left:4px">（原 ${esc(p.orgDept)}）</span>`:""} · 工号 ${esc(p.emp)} · ${esc(p.model)}</div>
     </div>
     ${S.role!=="emp"?`<div style="display:flex;gap:10px">
-      <button class="btn ghost" style="width:auto;padding:9px 16px;font-size:12.5px" onclick="exportXls('${enc(p.dept)}','${enc(p.name)}')">导出该员工 Excel</button></div>`:""}
+      <button class="btn ghost" style="width:auto;padding:9px 16px;font-size:12.5px" onclick="exportXls('${enc(p.dept)}','${enc(p.name)}')">导出该员工 Excel</button>
+      <button class="btn ghost" style="width:auto;padding:9px 16px;font-size:12.5px" onclick="plEdit('${enc(p.name)}')">调整角色 / 产品线</button></div>`:""}
   </div>
 
   ${S.role==="hr"?`<div class="se-bar">
@@ -3182,7 +3184,7 @@ function exportXls(dept, who){
   A += `<tr><td colspan="12" style="border:none;color:#5B7186;height:22px">${esc(stamp)}｜综合分＝自评/上级/周边按口径合成｜等级：≥4.5 卓越、≥4 优秀、≥3 良好、≥2 待发展、&lt;2 严重不足</td></tr>`;
   A += `<tr><th>姓名</th><th>角色</th><th>部门</th><th>综合分</th><th>等级</th><th>自评</th><th>直属上级</th><th>周边</th><th>份数</th><th>达标项</th><th>主要短板（3 项）</th><th>主要优势（3 项）</th></tr>`;
   ps.forEach(p=>{
-    A += `<tr height="20"><td class="c"><b>${esc(p.name)}</b></td><td class="c">${esc(p.short)}</td><td class="l">${esc(p.dept)}</td>`
+    A += `<tr height="20"><td class="c"><b>${esc(p.name)}</b></td><td class="c">${esc(pRole(p))}</td><td class="l">${esc(p.dept)}</td>`
       + `<td class="n ${XC(p.score)}">${XN(p.score)}</td><td class="c">${esc(p.grade)}</td>`
       + `<td class="n ${XC(p.S)}">${XN(p.S)}</td><td class="n ${XC(p.B)}">${XN(p.B)}</td><td class="n ${XC(p.P)}">${XN(p.P)}</td>`
       + `<td class="c">${p.nS+p.nB+p.nP}</td><td class="c">${p.pass}/${p.total}</td>`
