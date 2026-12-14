@@ -3914,7 +3914,7 @@ function tlScope(rows){
   /* 同一人只留一条：优先已测评、再优先有名册档案的那条 */
   const pick=new Map();
   out.forEach(r=>{
-    const k=r.n, cur=pick.get(k);
+    const k=r.n+"|"+(r.e||""), cur=pick.get(k);
     if(!cur){ pick.set(k,r); return; }
     const sc=x=>((x.done?4:0)+(x.p?2:0)+(x.matched!==false?1:0));
     if(sc(r)>sc(cur)) pick.set(k,r);
