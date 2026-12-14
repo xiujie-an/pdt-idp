@@ -1110,8 +1110,6 @@ function deptNames(d){
   const s=new Set(deptMemberNames(d));
   const x=DATA.depts.find(y=>y.name===d);
   if(x) (x.members||[]).forEach(n=>s.add(n));
-  const y=(DATA.orgDepts||[]).find(z=>z.dept===d);
-  if(y&&y.names) y.names.forEach(n=>s.add(n));
   return [...s];
 }
 /* 部门名规范化：旧名/别名（如 智能装备PDU结构部）对齐到名册里的标准部门 */
