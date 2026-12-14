@@ -712,7 +712,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-14 11:40">v6.4</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-14 12:05">v6.5</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -3071,6 +3071,15 @@ function idpOf(name){
   return {planName:(p.idp&&p.idp.planName)||`2026 ${p.short} IDP · ${name}`,
           acts:((p.idp&&p.idp.acts)||[]).map(a=>({...a})), savedAt:0};
 }
+function autoActs(p){
+  return (p.weak||[]).slice(0,3).map(w=>{
+    const tgt=Math.min(5,+(w.score+0.5).toFixed(1));
+    return {type:"工作历练",
+      text:`主动承担${w.name}相关工作 1 项，提升${w.name}能力，达到 ${tgt.toFixed(1)} 分：完成 1 轮真实场景应用并复盘`,
+      std:`完成 1 项实任务并复盘 1 次；${w.name}评分由 ${w.score.toFixed(1)} 提升至 ${tgt.toFixed(1)}`,
+      due:"2027-06-30", elem:w.name, cur:w.score, tgt};
+  });
+}
 function idpSave(name,d){ d.savedAt=Date.now(); localStorage.setItem("pdt_idp_"+name, JSON.stringify(d)); }
 function idpDirty(name){ const raw=localStorage.getItem("pdt_idp_"+name); return !!raw; }
 
@@ -3115,6 +3124,7 @@ function actCard(p, a, i){
 
 function idpBox(p, canEdit){
   const d = idpOf(p.name);
+  if(!(d.acts||[]).length && (p.weak||[]).length) d.acts = autoActs(p);
   const dirty = idpDirty(p.name);
   const st = dirty
     ? `<span class="st ok">已保存本机修改 · ${new Date(d.savedAt).toLocaleString("zh-CN",{hour12:false}).replace(/:\d\d$/,"")} · 待同步多维表格</span>`
