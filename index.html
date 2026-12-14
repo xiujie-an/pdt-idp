@@ -740,7 +740,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-14 17:18">v7.13</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-14 17:27">v7.14</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -2331,7 +2331,7 @@ function localResultCard(name,onlySelf){
   if(!all.length) return "";
   const r=all[all.length-1], n=all.length;
   return `<div class="card" style="padding:16px 18px;border-color:rgba(61,220,151,.4);margin-top:14px">
-    <div class="tiny" style="color:#3DDC97;margin-bottom:6px">本机提交 · 待同步 <span style="color:#5f7c92">（${esc(r.at)} · ${esc(r.ver)} · ${r.kind==="self"?"自评":(r.kind==="mgr"?"上级评":"同事评")}）</span></div>
+    <div class="tiny" style="color:${r.__src==="server"?"#00D4FF":"#3DDC97"};margin-bottom:6px">${r.__src==="server"?"已同步到服务器 · 待并入看板":"本机提交 · 待同步"} <span style="color:#5f7c92">（${esc(r.at)} · ${esc(r.ver)} · ${r.kind==="self"?"自评":(r.kind==="mgr"?"上级评":"同事评")}）</span></div>
     <div style="font-size:15px;color:#E8F4FA;line-height:1.9">
       综合 <b style="color:#00D4FF;font-size:20px">${r.score.toFixed(2)}</b>
       <span class="badge ${GRADE[r.grade]||'gray'}">${esc(r.grade)}</span>
@@ -2861,13 +2861,13 @@ function refreshTaskMarks(){
 
 /* 我提交的评价 */
 function evalsHTML(){
-  const a=localEvals().slice().reverse();
+  const a=localEvals().filter(x=>!x.by||x.by===(S.by||S.me)).slice().reverse();
   const rows=a.map(r=>`<tr>
     <td>${esc(r.target)}</td><td>${esc(r.role)}</td>
     <td>${r.kind==="self"?"自评":(r.kind==="mgr"?"上级评":"同事评")}</td>
     <td style="color:#00D4FF">${r.score.toFixed(2)}</td>
     <td><span class="badge ${GRADE[r.grade]||'gray'}">${esc(r.grade)}</span></td>
-    <td class="tiny">${esc(r.at)}</td></tr>`).join("");
+    <td class="tiny">${esc(r.at)}${r.__src==="server"?' <span class="badge g3" style="font-size:10px">待并入</span>':''}</td></tr>`).join("");
   return `<div class="main">
     <h1>评价他人</h1>
     <div class="sub">可以给自己评，也可以给同事、下属评。每次提交都留记录，综合分按你选的那套模型算。</div>
@@ -5062,6 +5062,25 @@ function pullLiveData(){
     }).catch(function(){});
   }catch(e){}
 }
+function pullLiveEvals(){
+  try{
+    if(location.protocol!=="http:" && location.protocol!=="https:") return;
+    fetch("/api/all",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;}).then(function(j){
+      if(!j || !j.records) return;
+      var a=localEvals(), has={};
+      a.forEach(function(x){ if(x&&x.sid) has[x.sid]=1; });
+      var add=0;
+      j.records.forEach(function(r){
+        if(!r || !r.sid || has[r.sid]) return;
+        r.__src="server"; a.push(r); has[r.sid]=1; add++;
+      });
+      if(add){
+        saveEvals(a);
+        if(S && S.page && typeof render==="function") render();
+      }
+    }).catch(function(){});
+  }catch(e){}
+}
 function pullLiveRoles(){
   try{
     if(location.protocol!=="http:" && location.protocol!=="https:") return;
@@ -5081,7 +5100,7 @@ function pullLiveRoles(){
     }).catch(function(){});
   }catch(e){}
 }
-pullLiveData(); pullLiveRoles();
+pullLiveData(); pullLiveRoles(); pullLiveEvals();
 /* ===== 实时推送：服务端一有变化，页面自动刷新，不用手动重载 ===== */
 (function(){
   try{
@@ -5107,12 +5126,12 @@ pullLiveData(); pullLiveRoles();
         if(!j) return;
         if(j.v && verKey && j.v!==verKey){ pullLiveData(); }
         if(j.v) verKey=j.v;
-        pullLiveRoles();
+        pullLiveRoles(); pullLiveEvals();
       }).catch(function(){});
     };
     var startPoll=function(){
       if(pollT) return;
-      tick(); pollT=setInterval(tick, 8000);
+      tick(); pollT=setInterval(tick, 5000);
     };
     var stopPoll=function(){ if(pollT){ clearInterval(pollT); pollT=null; } };
     var open=function(){
@@ -5120,11 +5139,12 @@ pullLiveData(); pullLiveRoles();
       es.onopen=function(){ live=true; stopPoll(); mount(); };
       es.onerror=function(){ live=false; startPoll(); mount(); };
       setTimeout(function(){ if(!live) startPoll(); }, 6000);
+      setInterval(function(){ pullLiveEvals(); pullLiveRoles(); }, 15000);
       es.onmessage=function(e){
         var ev={}; try{ ev=JSON.parse(e.data); }catch(x){ return; }
         if(ev.type==="roles"){ pullLiveRoles(); }
         else if(ev.type==="data"){ pullLiveData(); }
-        else if(ev.type==="evals"){ pullLiveData(); }
+        else if(ev.type==="evals"){ pullLiveEvals(); }
       };
     };
     open();
