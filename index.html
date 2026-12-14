@@ -903,7 +903,7 @@ function mergeDepts(){
   (DATA.people||[]).forEach(p=>{ p.orgDept=p.orgDept||p.dept; if(map.has(p.dept)) p.dept=map.get(p.dept); });
   (DATA.roster||[]).forEach(r=>{ r.orgDept=r.orgDept||r.d; if(r.d&&map.has(r.d)) r.d=map.get(r.d); });
   if(DATA.tasklist&&DATA.tasklist.rows) DATA.tasklist.rows.forEach(r=>{ if(r.d&&map.has(r.d)) r.d=map.get(r.d); });
-  if(DATA.orglist&&DATA.orglist.rows) DATA.orglist.rows.forEach(r=>{ r.orgDept=r.orgDept||r.d; if(r.d&&map.has(r.d)) r.d=map.get(r.d); });
+  if(DATA.orglist&&DATA.orglist.rows) DATA.orglist.rows.forEach(r=>{ r.orgDept=r.orgDept||r.d; if(r.hrx) return; if(r.d&&map.has(r.d)) r.d=map.get(r.d); });
 }
 mergeDepts();
 
@@ -1118,6 +1118,7 @@ function deptNames(d){
 function canonDept(d){
   if(!d||d.indexOf("@G:")===0) return d;
   if((DATA.depts||[]).some(x=>x.name===d)) return d;
+  if((ORG()||[]).some(r=>r.d===d)) return d;
   const base=(d||"").replace(/PDU/g,"");
   let best="";
   (DATA.depts||[]).forEach(x=>{
@@ -2279,6 +2280,10 @@ function orgRowsOf(d){
     const inside=new Set(); orgDeptsOf(g).forEach(x=>x.names.forEach(n=>inside.add(n)));
     return list.filter(r=>names.has(r.d)||inside.has(r.n)||deptL2(r.d)===g)
       .map(r=>({n:r.n,e:r.e||"",d:r.d,role:r.role,quiz:r.quiz}));
+  }
+  if(/部$/.test(d)||d.indexOf("PDU")>=0){
+    const s=deptMemberNames(d);
+    if(s.size) return list.filter(r=>s.has(r.n)).map(r=>({n:r.n,e:r.e||"",d:r.d,role:r.role,quiz:r.quiz}));
   }
   const my=(DATA.orgDepts||[]).find(x=>x.dept===d);
   if(my&&my.names.length){
