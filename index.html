@@ -712,7 +712,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-15 14:20">v7.1</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-15 14:45">v7.2</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -787,9 +787,13 @@ function hashPw(v){
   return ("00000000"+h.toString(16)).slice(-8);
 }
 function scopeOpts(a){
-  const sc=(a&&a.scope)||{}, out=[];
+  const sc=(a&&a.scope)||{}, out=[], seen={};
   (sc.pdus||[]).forEach(function(p){ out.push({v:"@G:"+p,t:p+"（整个 PDU）"}); });
-  (sc.depts||[]).forEach(function(d){ out.push({v:d,t:d}); });
+  (sc.depts||[]).forEach(function(d){
+    const v=canonDept(d);
+    if(!v||seen[v]) return;
+    seen[v]=1; out.push({v:v,t:v});
+  });
   return out;
 }
 function accByUser(u){ return ACC.find(function(a){ return a.u===String(u||"").trim(); }); }
@@ -1106,7 +1110,22 @@ function deptNames(d){
   const x=DATA.depts.find(y=>y.name===d);
   if(x) return x.members;
   const y=(DATA.orgDepts||[]).find(z=>z.dept===d);
-  return y?y.names:[];
+  if(y&&y.names&&y.names.length) return y.names;
+  return [...deptMemberNames(d)];
+}
+/* 部门名规范化：旧名/别名（如 智能装备PDU结构部）对齐到名册里的标准部门 */
+function canonDept(d){
+  if(!d||d.indexOf("@G:")===0) return d;
+  if((DATA.depts||[]).some(x=>x.name===d)) return d;
+  const base=(d||"").replace(/PDU/g,"");
+  let best="";
+  (DATA.depts||[]).forEach(x=>{
+    if(!/部$/.test(x.name||"")) return;
+    const b=(x.name||"").replace(/PDU/g,"");
+    if(b.length<4) return;
+    if(base.indexOf(b)===0||b.indexOf(base)===0){ if(b.length>best.length) best=x.name; }
+  });
+  return best||d;
 }
 function deptShort(d){
   if(!d) return '';
@@ -1168,6 +1187,7 @@ function staffOf(d){
 function pendingHTML(name){
   let rows=orgRowsOf(name);
   if(!rows.length) rows=staffOf(name).map(x=>({n:x.n,e:x.emp,d:x.dept,role:x.post}));
+  const doneN=rows.filter(r=>{ const p=ppl(r.n); return !!(p&&p.at); }).length;
   const body=rows.map(r=>`<tr>
     <td><b>${esc(r.n)}</b><div class="tiny">${esc(r.e||"")}</div></td>
     <td class="tiny">${esc(r.role||"—")}</td>
@@ -1178,7 +1198,7 @@ function pendingHTML(name){
   return `<div class="sec"><div class="card" style="padding:22px 24px">
     <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap">
       <div><b style="font-size:14px">测评情况</b>
-      <div class="tiny" style="margin-top:6px">在册 ${rows.length} 人 · 已测评 0 人 · 未测评 ${rows.length} 人 · 完成测评后分数、等级与排名自动进入本表</div></div>
+      <div class="tiny" style="margin-top:6px">在册 ${rows.length} 人 · 已测评 ${doneN} 人 · 未测评 ${rows.length-doneN} 人 · 完成测评后分数、等级与排名自动进入本表</div></div>
       <button class="btn" style="width:auto;padding:9px 18px;font-size:12.5px" onclick="go('tasks')">去「测评任务」</button>
     </div>
     <table style="margin-top:14px"><thead><tr><th>姓名</th><th>角色 / 岗位</th><th>所属部门</th><th>状态</th><th></th></tr></thead>
@@ -1362,8 +1382,9 @@ function loginDept(){
   const local=(function(){ try{ return localStorage.getItem("pdt_mgr_pw_"+u)||""; }catch(e){ return ""; } })();
   if(!(local? hashPw(w)===local : a.h===hashPw(w))) return err("密码不正确。主管密码由 HR 一人一码发放，忘记请找 HR 查");
   if(a.on===false) return err("该账号所属部门暂未纳入本期测评角色范围，如需开通请联系 HR");
-  const opts=scopeOpts(a);
+  let opts=scopeOpts(a);
   if(!opts.length) return err("该账号尚未分配部门，请联系 HR");
+  if(a.t==="mgr") opts=opts.slice(0,1);   /* 主管只看本组，不提供跨组切换 */
   S={role:"dept", dept:opts[0].v, page:"board", me:"", sel:"", edit:null, acc:a};
   saveSess(); boot();
 }
@@ -1421,7 +1442,9 @@ function boot(){
       <button onclick="go('pool')">后备池</button>`;
   }else if(S.role==="dept"){
     const _opts=scopeOpts(S.acc);
-    const _sw=_opts.length>1?`<select onchange="switchScope(this.value)" style="margin-top:8px;width:100%;background:#0d1b2e;color:#dbe8f5;border:1px solid #1e3a5f;border-radius:6px;padding:6px;font-size:12px">`+_opts.map(function(o){return `<option value="${esc(o.v)}"${o.v===S.dept?" selected":""}>${esc(o.t)}</option>`;}).join("")+`</select>`:"";
+    const _lock=!!(S.acc&&S.acc.t==="mgr");
+    if(_lock&&_opts.length){ S.dept=_opts[0].v; }
+    const _sw=(!_lock&&_opts.length>1)?`<select onchange="switchScope(this.value)" style="margin-top:8px;width:100%;background:#0d1b2e;color:#dbe8f5;border:1px solid #1e3a5f;border-radius:6px;padding:6px;font-size:12px">`+_opts.map(function(o){return `<option value="${esc(o.v)}"${o.v===S.dept?" selected":""}>${esc(o.t)}</option>`;}).join("")+`</select>`:"";
     who.innerHTML=`<div class="n" title="${esc(deptTitle(S.dept))}">${esc(deptShort(S.dept))}</div><div class="d">部门视角 · ${orgRowsOf(S.dept).length||deptNames(S.dept).length||staffOf(S.dept).length} 人</div>${_sw}`;
     nav.innerHTML=`<button class="on" onclick="go('board')">团队看板</button>
       <button onclick="go('members')">成员明细</button>
