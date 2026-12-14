@@ -712,7 +712,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-15 17:05">v7.6</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-15 17:40">v7.7</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -1463,7 +1463,8 @@ function boot(){
       <button onclick="go('deptplan')">提升计划</button>
       <button onclick="go('tasks')">测评任务</button>
       <button onclick="go('roster')">应评名册</button>
-      <button onclick="go('pool')">后备池</button>`;
+      <button onclick="go('pool')">后备池</button>
+      <button onclick="go('analysis')">数据分析</button>`;
   }else{
     who.innerHTML=`<div class="n">HR 全景</div><div class="d">全部 ${DATA.people.length} 人 · ${DATA.models.length} 套模型</div>`;
     nav.innerHTML=`<button class="on" onclick="go('all')">全员名录</button>
@@ -1472,6 +1473,7 @@ function boot(){
       <button onclick="go('planboard')">提升计划总览</button>
       <button onclick="go('evals')">评价他人</button>
       <button onclick="go('pool')">后备池</button>
+      <button onclick="go('hranalysis')">数据分析</button>
       <button onclick="go('mgracct')">主管账号</button>`;
   }
   render();
@@ -1481,7 +1483,8 @@ function painSyncLater(){ paintSync(); if(S.role!=="emp") pullRemote(); }
 /* ---------- 下钻与返回 ---------- */
 const PAGE_NAME={profile:"我的档案",plan:"我的提升计划",mytest:"我的测评",evals:"评价他人",tasks:"测评任务",
   board:"团队看板",members:"成员明细",deptplan:"提升计划",all:"全员名录",hrprog:"测评进度",hrdept:"部门进度",
-  rolelist:"角色清单",roster:"应评名册",planboard:"提升计划总览",detail:"个人档案",weights:"领域权重",pool:"后备池",mgrteam:"我的团队",mgracct:"主管账号"};
+  rolelist:"角色清单",roster:"应评名册",planboard:"提升计划总览",detail:"个人档案",weights:"领域权重",pool:"后备池",mgrteam:"我的团队",mgracct:"主管账号",
+  analysis:"数据分析",hranalysis:"数据分析"};
 /* 需要显示返回条的下钻页 */
 const DRILL_PAGES={members:1,deptplan:1,detail:1,rolelist:1,weights:1,hrdept:1};
 function snapNow(){ return {page:S.page,dept:S.dept,sel:S.sel,mf:S.mf,rs:S.rs,rlf:S.rlf,tls:S.tls,
@@ -1708,6 +1711,8 @@ function render(){
   else if(S.page==="planboard") b=planBoardHTML();
   else if(S.page==="detail") b=memberDetailHTML(S.sel);
   else if(S.page==="weights") b=weightsHTML();
+  else if(S.page==="analysis") b=analysisHTML();
+  else if(S.page==="hranalysis") b=hrAnalysisHTML();
   else if(S.page==="mgrteam") b=mgrHTML();
   else if(S.page==="mgracct") b=mgrAcctHTML();
   v.innerHTML=(S.page==="quiz"?"":entryHTML())+drillBar(S.page)+b;
@@ -3674,6 +3679,7 @@ function boardHTML(name){
     <div class="sub">${shorts.join(" / ")} 团队能力看板 · 数据截至 ${DATA.date}${shorts.length>1?" · 本视图合并 "+shorts.length+" 套模型，要素均分适合看团队分布，个人排名请按单个部门查看":""}</div></div>
     <div style="display:flex;gap:10px;flex-wrap:wrap">
       <button class="btn ghost" style="width:auto;padding:9px 16px;font-size:12.5px" onclick="openWeights()">领域权重</button>
+      <button class="btn ghost" style="width:auto;padding:9px 16px;font-size:12.5px" onclick="go('analysis')">数据分析</button>
       <button class="btn ghost" style="width:auto;padding:9px 16px;font-size:12.5px" onclick="exportXls('${enc(name)}')">导出本部门 Excel</button>
     </div>
   </div>`;
@@ -3818,6 +3824,292 @@ function memberDetailHTML(name){
   const r=(ORG()||[]).find(x=>x.n===name)||{};
   const fake={name:name, emp:r.e||"", dept:r.d||"", short:r.role||r.pos||"", post:r.role||r.pos||"", weak:[], items:[], idp:null};
   return plainProfile(fake) + backupBox(name,true) + idpBox(fake,true);
+}
+
+/* ================= 数据分析 ================= */
+const ANA_BANDS=[["<3 待发展","#FF6B6B"],["3–3.5","#FFC857"],["3.5–4","#3DDC97"],["≥4 优秀","#00D4FF"]];
+function anaArr(dept){
+  const names=(dept?deptNames(dept):(DATA.people||[]).map(p=>p.name));
+  const out=[];
+  (names||[]).forEach(n=>{ const p=ppl(n); if(!p) return; const v=dv(p);
+    out.push({p:p,n:p.name,s:v.s,g:v.g,role:(pRole(p)||p.short||"其他"),dept:(p.dept||"未标注")}); });
+  return out;
+}
+function anaMed(a){ if(!a.length) return 0; const b=[...a].sort((x,y)=>x-y); const m=b.length>>1; return b.length%2?b[m]:(b[m-1]+b[m])/2; }
+function anaStat(a){
+  if(!a.length) return {n:0,avg:0,med:0,min:0,max:0,b:[0,0,0,0],rate3:0,rate4:0,top:0,bad:0};
+  const s=a.map(x=>x.s);
+  return {n:s.length,
+    avg:s.reduce((x,y)=>x+y,0)/s.length, med:anaMed(s),
+    min:Math.min.apply(null,s), max:Math.max.apply(null,s),
+    b:[s.filter(x=>x<3).length,s.filter(x=>x>=3&&x<3.5).length,s.filter(x=>x>=3.5&&x<4).length,s.filter(x=>x>=4).length],
+    rate3:s.filter(x=>x>=3).length/s.length, rate4:s.filter(x=>x>=4).length/s.length,
+    top:s.filter(x=>x>=4).length, bad:s.filter(x=>x<3).length};
+}
+function anaBar(b,tot,h){
+  h=h||16;
+  if(!tot) return '<span class="tiny">—</span>';
+  return '<div style="display:flex;height:'+h+'px;border-radius:5px;overflow:hidden;background:rgba(255,255,255,.06)">'+
+    b.map((v,i)=>v?'<div title="'+ANA_BANDS[i][0]+'：'+v+' 人" style="width:'+(v/tot*100).toFixed(1)+'%;background:'+ANA_BANDS[i][1]+';opacity:.85"></div>':"").join("")+'</div>';
+}
+function anaWeakTop(a,topN){
+  const m=new Map();
+  a.forEach(x=>(x.p.weak||[]).forEach(w=>{ if(!w||!w.name) return;
+    const o=m.get(w.name)||{name:w.name,n:0,sc:0}; o.n++; o.sc+=(w.score||0); m.set(w.name,o); }));
+  return [...m.values()].map(o=>({name:o.name,n:o.n,avg:o.sc/o.n,cover:o.n/a.length}))
+    .sort((x,y)=>(y.n-x.n)||(x.avg-y.avg)).slice(0,topN);
+}
+function anaAliveOf(arr){
+  const s=new Set();
+  arr.forEach(x=>{ (deptNames(x.dept)||[]).forEach(n=>s.add(n)); });
+  return s.size;
+}
+function anaBias(a){
+  const out=[];
+  a.forEach(x=>{ const p=x.p;
+    const oth=[p.B,p.P].filter(v=>v!=null); if(p.S==null||!oth.length) return;
+    const o=oth.reduce((u,v)=>u+v,0)/oth.length;
+    out.push({n:p.name,role:x.role,d:p.S-o,s:p.S,o:o});
+  });
+  return out;
+}
+function anaChip(v,size){
+  const c=v<3?"#FF6B6B":v>=4?"#3DDC97":v>=3.5?"#FFC857":"#FFC857";
+  return '<b style="color:'+c+';font-variant-numeric:tabular-nums;font-size:'+(size||13)+'px">'+v.toFixed(2)+'</b>';
+}
+function anaCard(title,desc,body,extra){
+  return '<div class="card" style="padding:16px 18px;margin-top:14px">'+
+    '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">'+
+      '<div><b style="font-size:13.5px">'+esc(title)+'</b>'+(desc?'<div class="tiny" style="margin-top:4px">'+desc+'</div>':"")+'</div>'+
+      (extra||"")+'</div>'+
+    '<div style="margin-top:12px">'+body+'</div></div>';
+}
+function anaKpi(items){
+  return '<div class="kpi sec" style="grid-template-columns:repeat('+items.length+',minmax(0,1fr))">'+
+    items.map(x=>'<div class="card kpi-c"><b style="'+(x.c?'color:'+x.c:'')+'">'+x.v+'</b><span>'+x.k+'</span></div>').join("")+'</div>';
+}
+function anaTable(head,rows){
+  return '<table><thead><tr>'+head.map(h=>'<th'+(h[1]?' class="num"':'')+'>'+h[0]+'</th>').join("")+'</tr></thead><tbody>'+
+    rows.map(r=>'<tr>'+r.map((c,i)=>'<td'+(head[i]&&head[i][1]?' class="num"':'')+'>'+c+'</td>').join("")+'</tr>').join("")+
+    '</tbody></table>';
+}
+/* ---------- PDU / 部门 数据分析 ---------- */
+function analysisHTML(){
+  const d=S.dept||"";
+  const isPdu=d.indexOf("@G:")===0;
+  const label=isPdu?d.slice(3)+" · 全部部门":deptTitle(d);
+  const alive=(deptNames(d)||[]).length;
+  const a=anaArr(d), st=anaStat(a);
+  if(!a.length) return '<h1>数据分析</h1><div class="sub">'+esc(label)+'</div>'+
+    '<div class="card" style="padding:20px 22px;margin-top:14px"><b style="font-size:13px">暂无测评数据</b><div class="tiny" style="margin-top:8px;line-height:1.9">本视角还没有人完成测评，完成后再来看分数分布、部门对比与短板分析。</div></div>';
+
+  const roles=new Map();
+  a.forEach(x=>{ if(!roles.has(x.role)) roles.set(x.role,[]); roles.get(x.role).push(x); });
+  const roleList=[...roles.entries()].map(kv=>({r:kv[0],arr:kv[1],s:anaStat(kv[1])})).sort((x,y)=>y.s.n-x.s.n);
+
+  const depts=new Map();
+  a.forEach(x=>{ if(!depts.has(x.dept)) depts.set(x.dept,[]); depts.get(x.dept).push(x); });
+  const deptList=[...depts.entries()].map(kv=>({d:kv[0],arr:kv[1],s:anaStat(kv[1]),alive:(deptNames(kv[0])||[]).length}))
+    .sort((x,y)=>y.s.n-x.s.n);
+
+  const head = '<h1>数据分析 · '+esc(label)+'</h1>'+
+    '<div class="sub">已测评 '+st.n+' 人 / 在册 '+alive+' 人 · 均分 '+st.avg.toFixed(2)+' · 数据截至 '+DATA.date+' · 每块可单独截图上 PPT</div>';
+
+  const kpi = anaKpi([
+    {k:"在册人数",v:alive},
+    {k:"已测评",v:st.n,c:"#00D4FF"},
+    {k:"测评完成度",v:(alive?(st.n/alive*100).toFixed(0):0)+"%"},
+    {k:"团队均分",v:st.avg.toFixed(2),c:"#00D4FF"},
+    {k:"3 分线达标率",v:(st.rate3*100).toFixed(0)+"%",c:"#3DDC97"},
+    {k:"卓越 + 优秀",v:st.top,c:"#3DDC97"},
+    {k:"待发展",v:st.bad,c:"#FF6B6B"}
+  ]);
+
+  /* 1. 角色分数分布 */
+  const roleBody=anaTable(
+    [["角色"],["人数",1],["均分",1],["中位数",1],["最高 / 最低",1],["分布（"+ANA_BANDS.map(x=>x[0]).join(" / ")+"）"],["达标率",1],["卓越+"  ,1],["待发展",1]],
+    roleList.map(o=>[
+      '<b>'+esc(o.r)+'</b>',
+      o.s.n, anaChip(o.s.avg), o.s.med.toFixed(2), o.s.max.toFixed(2)+" / "+o.s.min.toFixed(2),
+      anaBar(o.s.b,o.s.n)+'<div class="tiny" style="margin-top:3px">'+o.s.b.map((v,i)=>v?ANA_BANDS[i][0]+" "+v:" ").filter(x=>x.trim()).join(" · ")+'</div>',
+      (o.s.rate3*100).toFixed(0)+"%", o.s.top, o.s.bad
+    ])
+  );
+
+  /* 2. 部门横向对比 */
+  const deptBody=anaTable(
+    [["部门"],["在册",1],["已测",1],["完成度",1],["均分",1],["达标率",1],["卓越+",1],["待发展",1],["最需提升（覆盖人数）"]],
+    deptList.map(o=>{
+      const w=anaWeakTop(o.arr,1)[0];
+      return ['<b>'+esc(o.d)+'</b>', o.alive||"—", o.s.n, (o.alive?(o.s.n/o.alive*100).toFixed(0):100)+"%",
+        anaChip(o.s.avg), (o.s.rate3*100).toFixed(0)+"%", o.s.top, o.s.bad,
+        w?esc(w.name)+' <span class="tiny">'+w.n+'/'+o.s.n+'</span>':"—"];
+    })
+  );
+
+  /* 3. 各角色短板 */
+  const weakBlocks=roleList.slice(0,6).map(o=>{
+    const ws=anaWeakTop(o.arr,3);
+    return '<div style="flex:1;min-width:250px">'+
+      '<div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:12.5px">'+esc(o.r)+'</b><span class="tiny">'+o.s.n+' 人 · 均分 '+o.s.avg.toFixed(2)+'</span></div>'+
+      (ws.length?ws.map(w=>'<div style="margin-top:8px">'+
+        '<div style="display:flex;justify-content:space-between;font-size:12px"><span>'+esc(w.name)+'</span><span class="tiny">'+w.n+'/'+o.s.n+' 人列为短板 · 均 '+w.avg.toFixed(2)+'</span></div>'+
+        '<div style="height:6px;background:rgba(255,255,255,.07);border-radius:4px;margin-top:4px"><div style="height:6px;border-radius:4px;background:#FF9A3D;width:'+Math.max(4,(w.cover*100)).toFixed(0)+'%"></div></div>'+
+      '</div>').join(""):'<div class="tiny" style="margin-top:6px">暂无短板数据</div>')+
+    '</div>';
+  }).join("");
+
+  /* 4. 分数水位分布 */
+  const bins=[];
+  for(let i=0;i<10;i++){ const lo=1.5+i*0.35; bins.push({lo:lo,hi:lo+0.35,n:a.filter(x=>x.s>=lo&&x.s<lo+0.35).length}); }
+  const maxBin=Math.max.apply(null,bins.map(b=>b.n))||1;
+  const histBody='<div style="display:flex;align-items:flex-end;gap:6px;height:150px;padding-top:6px">'+
+    bins.map(b=>'<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%">'+
+      '<div class="tiny" style="margin-bottom:3px">'+(b.n||"")+'</div>'+
+      '<div style="width:100%;background:linear-gradient(180deg,#00D4FF,rgba(0,212,255,.18));border-radius:4px 4px 0 0;height:'+Math.max(2,b.n/maxBin*110)+'px"></div>'+
+      '<div class="tiny" style="margin-top:4px;font-size:9.5px">'+b.lo.toFixed(2)+'</div></div>').join("")+
+    '</div><div class="tiny" style="margin-top:6px">横轴为分档下界，纵轴为人次。3.00 分以下为待发展，4.00 分以上为优秀及以上。</div>';
+
+  /* 5. 角色 × 部门 热力图 */
+  const topDepts=deptList.filter(o=>o.s.n>=2).slice(0,7);
+  const heatBody = topDepts.length? ('<div style="overflow:auto"><table style="table-layout:fixed;min-width:660px"><thead><tr><th style="height:34px;font-size:11px">角色 \\ 部门</th>'+
+      topDepts.map(o=>'<th style="font-size:10.5px">'+esc(o.d)+'</th>').join("")+'</tr></thead><tbody>'+
+      roleList.map(o=>'<tr><td style="font-size:11.5px"><b>'+esc(o.r)+'</b></td>'+
+        topDepts.map(dp=>{
+          const hit=o.arr.filter(x=>x.dept===dp.d);
+          if(!hit.length) return '<td class="num tiny" style="color:#44586a">—</td>';
+          const v=anaStat(hit).avg;
+          const c=v<3?"rgba(255,107,107,":v>=4?"rgba(61,220,151,":v>=3.5?"rgba(255,200,87,":"rgba(255,154,61,";
+          return '<td class="num" style="height:54px;padding:6px 8px;font-size:13px;background:'+c+'0.16);color:'+(v<3?"#FF6B6B":v>=4?"#3DDC97":v>=3.5?"#FFC857":"#FF9A3D")+';font-weight:600" title="'+hit.length+' 人">'+v.toFixed(2)+'<div class="tiny" style="opacity:.7;font-weight:400">'+hit.length+'人</div></td>';
+        }).join("")+'</tr>').join("")+'</tbody></table></div>'
+      +'<div class="tiny" style="margin-top:6px">颜色越红代表该角色在该部门水位越低；格子内为该组合均分与人数，人数不足 1 人留空。</div>')
+    : '<div class="tiny">部门样本不足，暂不生成矩阵。</div>';
+
+  /* 6. 认知偏差 */
+  const bz=anaBias(a);
+  let biasBody;
+  if(!bz.length) biasBody='<div class="tiny">暂无同时具备自评与他评的人员。</div>';
+  else{
+    const up=bz.filter(x=>x.d>=0.5), down=bz.filter(x=>x.d<=-0.5), ok=bz.length-up.length-down.length;
+    const avgD=bz.reduce((u,x)=>u+x.d,0)/bz.length;
+    biasBody='<div style="display:flex;gap:18px;flex-wrap:wrap">'+
+      '<div style="flex:1;min-width:180px"><div class="tiny">有效样本</div><b style="font-size:20px">'+bz.length+'</b><span class="tiny"> 人</span></div>'+
+      '<div style="flex:1;min-width:180px"><div class="tiny">自评比他评平均</div><b style="font-size:20px;color:'+(avgD>=0?"#FFC857":"#3DDC97")+'">'+(avgD>=0?"+":"")+avgD.toFixed(2)+'</b></div>'+
+      '<div style="flex:1;min-width:180px"><div class="tiny">自评明显偏高（≥+0.5）</div><b style="font-size:20px;color:#FF9A3D">'+up.length+'</b><span class="tiny"> 人</span></div>'+
+      '<div style="flex:1;min-width:180px"><div class="tiny">自评明显偏低（≤-0.5）</div><b style="font-size:20px;color:#3DDC97">'+down.length+'</b><span class="tiny"> 人</span></div>'+
+      '<div style="flex:1;min-width:180px"><div class="tiny">基本一致</div><b style="font-size:20px">'+ok+'</b><span class="tiny"> 人</span></div>'+
+    '</div>'+
+    (up.length?'<div class="tiny" style="margin-top:10px">偏高名单：'+up.sort((x,y)=>y.d-x.d).slice(0,8).map(x=>esc(x.n)+"（+"+x.d.toFixed(1)+"）").join("、")+'</div>':"");
+  }
+
+  return head+kpi+
+    anaCard("① 各角色分数分布","人数、均分、分布结构、达标率对比；分档口径：<3 待发展 / 3–3.5 / 3.5–4 / ≥4 优秀",roleBody)+
+    anaCard("② 各部门横向对比","按已测评人数排序；完成度 = 已测评 ÷ 在册，反映推进节奏",deptBody)+
+    anaCard("③ 各角色短板 TOP3","统计该角色内被列为短板的要素频次，条形长度 = 覆盖人数占比",'<div style="display:flex;gap:26px;flex-wrap:wrap">'+weakBlocks+'</div>')+
+    anaCard("④ 分数水位分布","看整体是不是“中间厚、两头薄”，判断是普遍能力缺口还是少数人拖后腿",histBody)+
+    anaCard("⑤ 角色 × 部门 能力矩阵","同一角色在不同部门的水位差异，用于定位“哪个部门哪个角色最需要投入”",heatBody)+
+    anaCard("⑥ 自评与他评的认知偏差","差值 = 自评分 − 他评均分；用于识别自我认知偏差较大的人群",biasBody);
+}
+
+/* ---------- HR 全景数据分析 ---------- */
+function hrAnalysisHTML(){
+  const a=anaArr("");
+  const st=anaStat(a);
+  if(!a.length) return '<h1>数据分析</h1><div class="sub">HR 全景</div><div class="card" style="padding:20px 22px;margin-top:14px"><b>暂无测评数据</b></div>';
+  const pdu=new Map();
+  a.forEach(x=>{ let k=(x.p.l2||"其他");
+    if(/产品线$/.test(k)) k="产品管理";
+    if(k==="未匹配"||!k) k="其他";
+    if(!pdu.has(k)) pdu.set(k,[]); pdu.get(k).push(x); });
+  const pduList=[...pdu.entries()].map(kv=>({k:kv[0],arr:kv[1],s:anaStat(kv[1]),alive:anaAliveOf(kv[1])}))
+    .sort((x,y)=>y.s.n-x.s.n);
+  const aliveAll=(DATA.roster||[]).length||pduList.reduce((u,x)=>u+(x.alive||0),0);
+
+  const depts=new Map();
+  a.forEach(x=>{ if(!depts.has(x.dept)) depts.set(x.dept,[]); depts.get(x.dept).push(x); });
+  const deptList=[...depts.entries()].map(kv=>({d:kv[0],arr:kv[1],s:anaStat(kv[1])})).sort((x,y)=>y.s.avg-x.s.avg);
+
+  const head='<h1>数据分析 · HR 全景</h1><div class="sub">已测评 '+st.n+' 人 / 全公司在职 '+aliveAll+' 人 · 覆盖 '+pduList.length+' 个组织单元 · '+deptList.length+' 个部门 · 数据截至 '+DATA.date+' · 每块可单独截图上 PPT</div>';
+  const kpi=anaKpi([
+    {k:"测评覆盖（占全员）",v:(aliveAll?(st.n/aliveAll*100).toFixed(1):0)+"%"},
+    {k:"已测评人数",v:st.n,c:"#00D4FF"},
+    {k:"全公司均分",v:st.avg.toFixed(2),c:"#00D4FF"},
+    {k:"3 分线达标率",v:(st.rate3*100).toFixed(0)+"%",c:"#3DDC97"},
+    {k:"4 分线达标率",v:(st.rate4*100).toFixed(0)+"%"},
+    {k:"卓越 + 优秀",v:st.top,c:"#3DDC97"},
+    {k:"待发展",v:st.bad,c:"#FF6B6B"}
+  ]);
+
+  const pduMain=pduList.filter(o=>o.s.n>=2);
+  const pduBody=anaTable(
+    [["组织单元"],["在册",1],["已测",1],["完成度",1],["均分",1],["中位数",1],["达标率",1],["卓越+",1],["待发展",1],["最需提升（覆盖人数）"]],
+    pduMain.map(o=>{
+      const w=anaWeakTop(o.arr,1)[0];
+      return ['<b>'+esc(o.k)+'</b>', o.alive||"—", o.s.n, (o.alive?(o.s.n/o.alive*100).toFixed(0):100)+"%",
+        anaChip(o.s.avg), o.s.med.toFixed(2), (o.s.rate3*100).toFixed(0)+"%", o.s.top, o.s.bad,
+        w?esc(w.name)+' <span class="tiny">'+w.n+'/'+o.s.n+'</span>':"—"];
+    })
+  );
+
+  const roles=new Map();
+  a.forEach(x=>{ if(!roles.has(x.role)) roles.set(x.role,[]); roles.get(x.role).push(x); });
+  const roleList=[...roles.entries()].map(kv=>({r:kv[0],arr:kv[1],s:anaStat(kv[1])})).sort((x,y)=>y.s.n-x.s.n);
+  const roleBody=anaTable(
+    [["角色"],["人数",1],["均分",1],["中位数",1],["分布"],["达标率",1],["卓越+",1],["待发展",1],["最需提升"]],
+    roleList.map(o=>{
+      const w=anaWeakTop(o.arr,1)[0];
+      return ['<b>'+esc(o.r)+'</b>', o.s.n, anaChip(o.s.avg), o.s.med.toFixed(2),
+        anaBar(o.s.b,o.s.n), (o.s.rate3*100).toFixed(0)+"%", o.s.top, o.s.bad,
+        w?esc(w.name):"—"];
+    })
+  );
+
+  const gw=anaWeakTop(a,10);
+  const maxW=gw.length?gw[0].n:1;
+  const weakBody=gw.map((w,i)=>'<div style="display:flex;align-items:center;gap:10px;margin-top:'+(i?"9":"0")+'px">'+
+    '<b style="color:#7f9cb0;font-size:11px;min-width:18px">'+(i+1)+'</b>'+
+    '<div style="width:190px;font-size:12px">'+esc(w.name)+'</div>'+
+    '<div style="flex:1;height:9px;background:rgba(255,255,255,.06);border-radius:5px"><div style="height:9px;border-radius:5px;background:linear-gradient(90deg,#FF9A3D,rgba(255,154,61,.25));width:'+(w.n/maxW*100).toFixed(0)+'%"></div></div>'+
+    '<span class="tiny" style="min-width:104px;text-align:right">'+w.n+' 人 · 均 '+w.avg.toFixed(2)+'</span></div>').join("");
+
+  const big=deptList.filter(o=>o.s.n>=3);
+  const topD=big.slice(0,8), lowD=big.slice(-8).reverse();
+  function dlist(arr,color){
+    return arr.map(o=>'<div style="display:flex;justify-content:space-between;align-items:baseline;padding:7px 0;border-top:1px solid rgba(255,255,255,.05)">'+
+      '<span style="font-size:12px;line-height:1.5">'+esc(o.d)+' <span class="tiny">'+o.s.n+' 人</span></span>'+
+      '<span style="color:'+color+';font-weight:600;font-variant-numeric:tabular-nums">'+o.s.avg.toFixed(2)+'</span></div>').join("");
+  }
+  const rankBody='<div style="display:flex;gap:32px;flex-wrap:wrap">'+
+    '<div style="flex:1;min-width:280px"><div style="display:block;font-size:11.5px;color:#3DDC97;margin:0 0 8px">水位最高 8 个部门</div>'+dlist(topD,"#3DDC97")+'</div>'+
+    '<div style="flex:1;min-width:280px"><div style="display:block;font-size:11.5px;color:#FF6B6B;margin:0 0 8px">水位最低 8 个部门</div>'+dlist(lowD,"#FF6B6B")+'</div>'+
+  '</div><div class="tiny" style="margin-top:10px">仅统计已测评 ≥3 人的部门，避免小样本失真。</div>';
+
+  const progBody=pduMain.map(o=>{
+    const pct=o.alive?(o.s.n/o.alive):0;
+    return '<div style="display:flex;align-items:center;gap:10px;margin-top:9px">'+
+      '<div style="width:120px;font-size:12px">'+esc(o.k)+'</div>'+
+      '<div style="flex:1;height:10px;background:rgba(255,255,255,.06);border-radius:5px"><div style="height:10px;border-radius:5px;background:'+(pct>=0.5?"#3DDC97":pct>=0.2?"#FFC857":"#FF6B6B")+';width:'+Math.max(2,pct*100).toFixed(0)+'%"></div></div>'+
+      '<span class="tiny" style="min-width:110px;text-align:right">'+o.s.n+' / '+o.alive+'（'+(pct*100).toFixed(0)+'%）</span></div>';
+  }).join("");
+
+  const bz=anaBias(a);
+  const avgD=bz.length?bz.reduce((u,x)=>u+x.d,0)/bz.length:0;
+  const up=bz.filter(x=>x.d>=0.5),down=bz.filter(x=>x.d<=-0.5);
+  const biasBody='<div style="display:flex;gap:18px;flex-wrap:wrap">'+
+    '<div style="flex:1;min-width:170px"><div class="tiny">有效样本</div><b style="font-size:20px">'+bz.length+'</b><span class="tiny"> 人</span></div>'+
+    '<div style="flex:1;min-width:170px"><div class="tiny">自评比他评平均</div><b style="font-size:20px;color:'+(avgD>=0?"#FFC857":"#3DDC97")+'">'+(avgD>=0?"+":"")+avgD.toFixed(2)+'</b></div>'+
+    '<div style="flex:1;min-width:170px"><div class="tiny">自评明显偏高</div><b style="font-size:20px;color:#FF9A3D">'+up.length+'</b><span class="tiny"> 人</span></div>'+
+    '<div style="flex:1;min-width:170px"><div class="tiny">自评明显偏低</div><b style="font-size:20px;color:#3DDC97">'+down.length+'</b><span class="tiny"> 人</span></div>'+
+    '<div style="flex:1;min-width:170px"><div class="tiny">基本一致</div><b style="font-size:20px">'+(bz.length-up.length-down.length)+'</b><span class="tiny"> 人</span></div>'+
+  '</div>';
+
+  return head+kpi+
+    anaCard("① 各组织单元横向对比","完成度 = 已测评 ÷ 在册，反映推进节奏；均分与达标率反映能力水位。已测评不足 2 人的单元未列入",pduBody)+
+    anaCard("② 各角色分数分布","全公司口径，看哪些角色整体偏弱",roleBody)+
+    anaCard("③ 全公司短板 TOP10","按被列为短板的人次排序，越靠前越是共性问题",weakBody)+
+    anaCard("④ 部门水位排名","高低各 8 个部门，用于汇报时点出差距",rankBody)+
+    anaCard("⑤ 测评推进情况","各 PDU 已测评 / 在册，识别进度落后的单位",progBody)+
+    anaCard("⑥ 自评与他评的认知偏差","全公司口径的自我认知偏差概览",biasBody);
 }
 
 /* ---------- HR ---------- */
