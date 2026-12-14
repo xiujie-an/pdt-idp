@@ -3904,6 +3904,15 @@ function tlScope(rows){
       np1:((p.ratersDetail||[]).find(x=>x.k==="直属上级"||x.k==="上级")||{}).n||"",
       id:idTag(role), p:p, done:!!p.at, nS:p.nS||0, nB:p.nB||0, nP:p.nP||0, matched:true});
   });
+  /* 在册但本周期还没安排测评的人：也列出来，状态显示未测评，可直接发起 */
+  names.forEach(n=>{
+    if(have.has(n)) return; have.add(n);
+    const r=(ORG()||[]).find(x=>x.n===n)||{};
+    const role=(r.role||r.pos||"").trim();
+    out.push({n:n, e:r.e||"", d:r.d||d, dept:r.d||d, line:"", role:role,
+      quiz:"", g:"", grp:"在册·未评测", np1:"", id:idTag(role),
+      done:false, nS:0, nB:0, nP:0, matched:true, inBook:true});
+  });
   return out;
 }
 function rosterDrill(k){
@@ -3968,7 +3977,7 @@ function rosterHTML(){
   const isDept=S.role==="dept";
   return `<div class="main">
     <h1>${isDept?"本部门应评清单":"应评名册"}</h1>
-    <div class="sub">数据源：应评人员名单，共 ${stAll.people} 人。${isDept?`本部门 ${st.people} 人，已测评 ${st.done} 人，未测评 ${st.undone} 人。`:"调整记录自动留痕，可导出给多维表格。"}</div>
+    <div class="sub">数据源：应评人员名单，共 ${stAll.people} 人。${isDept?`本部门在册 ${deptNames(S.dept).length||st.people} 人，已测评 ${st.done} 人，未测评 ${st.undone} 人。`:"调整记录自动留痕，可导出给多维表格。"}</div>
     <div class="pool-sum kpi-drill" style="margin:14px 0;grid-template-columns:repeat(4,minmax(0,1fr))">
       <div class="${(S.tls||"all")==="all"?"on":""}" onclick="rosterDrill('all')"><b>${st.people}</b><span>应评人数</span></div>
       <div class="${S.tls==="done"?"on":""}" onclick="rosterDrill('done')"><b style="color:#3DDC97">${st.done}</b><span>已完成测评</span></div>
