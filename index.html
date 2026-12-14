@@ -748,7 +748,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-14 17:47">v7.15</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-14 17:53">v7.16</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -1813,9 +1813,33 @@ function plSubmit(n){
     .catch(()=>toast("本地已生效；当前页面连不到内网服务，表格暂未写入，稍后在服务器页面再保存一次即可"));
 }
 
+function snapInputs(){
+  var m={};
+  try{
+    document.querySelectorAll("input[id],textarea[id],select[id]").forEach(function(e){
+      var t=(e.type||"").toLowerCase();
+      if(t==="checkbox"||t==="radio"||t==="file") return;
+      var f=(document.activeElement===e);
+      m[e.id]={v:e.value,f:f,s:[e.selectionStart,e.selectionEnd]};
+    });
+  }catch(e){}
+  return m;
+}
+function restoreInputs(m){
+  if(!m) return;
+  try{
+    Object.keys(m).forEach(function(id){
+      var e=document.getElementById(id); if(!e) return;
+      var o=m[id];
+      if(o.v!=="" && e.value!==o.v) e.value=o.v;
+      if(o.f){ try{ e.focus(); if(o.s&&e.setSelectionRange) e.setSelectionRange(o.s[0],o.s[1]); }catch(x){} }
+    });
+  }catch(e){}
+}
 function render(){
   const v=$('#view'); if(!v) return;
   try{ saveSession(); }catch(e){}
+  const _snap=snapInputs();
   try{
   applyDeptEdits();
   applyLocalEdits();
@@ -1851,6 +1875,7 @@ function render(){
   if(S.page==="weights") wPreview();
   wrapTables();
   injectOut();
+  restoreInputs(_snap);
   }catch(e){
     console.error("render failed", e);
     v.innerHTML=`<div class="card" style="padding:18px 20px;border-color:rgba(255,107,107,.45);max-width:720px">
@@ -2244,10 +2269,59 @@ function quizSpec(role){
   for(let k=0;k<items.length;k+=size) secs.push(items.slice(k,k+size));
   return {role,title:b.title,ver:b.ver,pid:b.pid,total:items.length,items,secs};
 }
+const QDRAFT_KEY="pdt_quiz_draft_v1";
+function saveQuizDraft(){
+  try{
+    const q=S.quiz; if(!q) return;
+    const byEl=document.getElementById("qz-by");
+    if(byEl) S.by=(byEl.value||"");
+    const d={role:q.role,target:q.target,kind:q.kind,sec:q.sec||0,ans:q.ans||{},by:S.by||"",
+      spec:q.spec,targetEmp:q.targetEmp||"",ts:new Date().toLocaleString("zh-CN",{hour12:false}).slice(5,16)};
+    localStorage.setItem(QDRAFT_KEY,JSON.stringify(d));
+  }catch(e){}
+}
+function loadQuizDraft(){ try{ return JSON.parse(localStorage.getItem(QDRAFT_KEY)||"null"); }catch(e){ return null; } }
+function clearQuizDraft(){ try{ localStorage.removeItem(QDRAFT_KEY); }catch(e){} }
+function resumeDraft(){
+  const d=loadQuizDraft(); if(!d) return;
+  S.quiz={spec:d.spec,role:d.role,target:d.target,targetEmp:d.targetEmp||"",kind:d.kind,sec:d.sec||0,ans:d.ans||{}};
+  if(d.by) S.by=d.by;
+  S.page="quiz"; render(); window.scrollTo({top:0});
+  const bar=document.getElementById("pdt-draft"); if(bar) bar.remove();
+  toast("已恢复上次作答，继续答题即可");
+}
+function mountDraftBar(){
+  try{
+    const d=loadQuizDraft();
+    if(!d || !d.ans || !Object.keys(d.ans).length) return;
+    if(document.getElementById("pdt-draft")) return;
+    const kn=d.kind==="self"?"自评":(d.kind==="mgr"?"上级评":"同事评");
+    const bar=document.createElement("div"); bar.id="pdt-draft";
+    bar.style.cssText="position:fixed;left:50%;transform:translateX(-50%);top:14px;z-index:9998;display:flex;align-items:center;gap:12px;"+
+      "padding:9px 14px;border-radius:12px;font-size:12.5px;background:rgba(12,24,34,.95);border:1px solid rgba(0,212,255,.45);"+
+      "color:#cfe4f2;box-shadow:0 6px 24px rgba(0,0,0,.45);backdrop-filter:blur(8px)";
+    bar.innerHTML='<span>有未交的作答：<b style="color:#00D4FF">'+esc(d.target)+'</b> · '+esc(d.role)+'（'+kn+'，已答 '+Object.keys(d.ans).length+'/'+(d.spec&&d.spec.total||"")+' 题）</span>'+
+      '<button class="btn" style="width:auto;padding:4px 12px;font-size:12px" onclick="resumeDraft()">继续</button>'+
+      '<a style="color:#5f7c92;cursor:pointer;font-size:11px" onclick="this.parentNode.remove()">稍后</a>';
+    document.body.appendChild(bar);
+  }catch(e){}
+}
 function startQuiz(role,target,kind){
   const spec=quizSpec(role);
   if(!spec) return err("该角色还没有题库");
   const t=ppl(target)||(DATA.roster||[]).find(x=>x.n===target)||{};
+  const d=loadQuizDraft();
+  if(d && d.role===role && d.target===target && d.kind===kind && d.ans && Object.keys(d.ans).length){
+    const doneN=Object.keys(d.ans).length;
+    const goOn=confirm("发现上次没提交的作答：\n「"+target+" · "+role+"」已答 "+doneN+" 题，保存于 "+d.ts+"\n\n点「确定」继续上次的，点「取消」重新开始。");
+    if(goOn){
+      if(d.by) S.by=d.by;
+      S.quiz={spec:spec,role:role,target:target,targetEmp:(t.emp||t.e||d.targetEmp||""),kind:kind,sec:d.sec||0,ans:d.ans||{}};
+      S.page="quiz"; render(); window.scrollTo({top:0}); toast("已恢复上次作答，可继续答题");
+      return;
+    }
+    clearQuizDraft();
+  }
   S.quiz={spec,role,target,targetEmp:(t.emp||t.e||""),kind,sec:0,ans:{}};
   S.page="quiz"; render(); window.scrollTo({top:0});
 }
@@ -2260,10 +2334,12 @@ function qzPick(id,s,el){
   if(p) p.style.width=(done/q.spec.total*100)+"%";
   if(c) c.textContent=done+"/"+q.spec.total+" 题已答";
   if(h){ h.textContent=""; h.style.color=""; }
+  saveQuizDraft();
 }
-function qzMove(d){ S.quiz.sec+=d; render(); window.scrollTo({top:0}); }
+function qzMove(d){ S.quiz.sec+=d; saveQuizDraft(); render(); window.scrollTo({top:0}); }
 function qzExit(){
-  if(!confirm("退出后本次作答不会保存，确定退出？")) return;
+  saveQuizDraft();
+  if(!confirm("先退出吗？已答的内容会自动存草稿，下次点进来可以继续。")) return;
   S.quiz=null; go(S.role==="emp"?"mytest":(S.role==="dept"?"board":"evals"));
 }
 function quizHTML(){
@@ -2280,7 +2356,7 @@ function quizHTML(){
     <div class="qz-bar"><i id="qz-prog" style="width:${done/tot*100}%"></i></div>
     <div class="qz-meta"><span id="qz-cnt">${done}/${tot} 题已答</span><span>第 ${q.sec+1}/${q.spec.secs.length} 页 · ${esc(q.spec.title)} ${esc(q.spec.ver)}</span></div>
     <div class="qz-by"><span>评价人（必填）</span><input id="qz-by" value="${esc(S.by||S.me||"")}" placeholder="填写你的姓名，将记录在答卷里"
-      oninput="S.by=this.value.trim()"><em id="qz-by-hint">${(S.by||S.me||"").trim()?"":"未填写无法提交"}</em></div>
+      oninput="S.by=this.value;saveQuizDraft()"><em id="qz-by-hint">${(S.by||S.me||"").trim()?"":"未填写无法提交"}</em></div>
     ${sec.map(i=>`<div class="qz-q" id="q-${i.id}">
       <div class="qz-dom">${esc(i.domain)} · ${esc(i.name)}</div>
       <div class="qz-t">${esc(i.q)}</div>
@@ -2328,6 +2404,7 @@ function qzSubmit(){
   const a=localEvals(); a.push(rec); saveEvals(a);
   pushRemote(rec);
   const wasSelf=(q.kind==="self");
+  clearQuizDraft();
   S.quiz=null;
   S.page=wasSelf?"mytest":"evals";
   render(); window.scrollTo({top:0});
@@ -2932,15 +3009,38 @@ function syncUrl(){
   }catch(e){}
   return "";
 }
+function markSynced(sid){
+  try{
+    const a=localEvals(); let ch=false;
+    a.forEach(x=>{ if(x.sid===sid && !x.__synced){ x.__synced=1; ch=true; } });
+    if(ch) saveEvals(a);
+  }catch(e){}
+}
 function pushRemote(rec){
   const u=syncUrl(); if(!u) return;
   try{
     fetch(u.replace(/\/$/,"")+"/api/evals",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(rec)})
       .then(r=>r.json().catch(()=>({})))
-      .then(j=>{ if(j && j.ok===false) alert("上传未成功："+(j.msg||j.error||"服务器拒收")); })
-      .catch(()=>{ console.warn("后端未连上，记录已存本机"); });
+      .then(j=>{ if(j && j.ok===false){ alert("上传未成功："+(j.msg||j.error||"服务器拒收")); return; } markSynced(rec.sid); })
+      .catch(()=>{ console.warn("后端未连上，记录已存本机，联网后会自动补传"); });
   }catch(e){}
 }
+function retryUnsynced(){
+  try{
+    if(location.protocol!=="http:" && location.protocol!=="https:") return;
+    const u=syncUrl(); if(!u) return;
+    const pend=localEvals().filter(x=>x&&x.sid&&!x.__synced&&x.kind&&x.by);
+    pend.slice(0,5).forEach(x=>{
+      try{
+        fetch(u.replace(/\/$/,"")+"/api/evals",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(x)})
+          .then(r=>r.json().catch(()=>({})))
+          .then(j=>{ if(j && j.ok!==false) markSynced(x.sid); })
+          .catch(()=>{});
+      }catch(e){}
+    });
+  }catch(e){}
+}
+setInterval(retryUnsynced, 45000);
 function setSync(){
   const cur=syncUrl();
   const v=prompt("填测评服务器地址（如 http://10.1.2.3:8787），留空则不连\n连上之后大家交的答卷会自动汇总，部门能互相看到进度。", cur);
@@ -5125,15 +5225,48 @@ function planBoardHTML(){
 </script>
 <script>
 /* ===== 实时数据：拉快照 + 拉服务端角色 + 订阅服务端推送（SSE） ===== */
+/* ---- 输入保护：正在打字时不重绘，避免把输入框刷掉 ---- */
+var _pendRender=false;
+function isTypingNow(){
+  var a=document.activeElement; if(!a) return false;
+  var t=(a.tagName||"").toUpperCase();
+  if(t!=="INPUT" && t!=="TEXTAREA" && t!=="SELECT") return false;
+  if(a.disabled || a.readOnly) return false;
+  if(t==="INPUT" && /^(button|checkbox|radio|submit|range|color|file)$/i.test(a.type||"")) return false;
+  return true;
+}
+var _lastLive=0, _liveTimer=null;
+function liveRender(){
+  if(S && S.page==="quiz"){ _pendRender=true; return; }
+  if(S && S.quiz){ _pendRender=true; return; }
+  if(isTypingNow()){ _pendRender=true; return; }
+  var now=Date.now();
+  if(now-_lastLive<1500){
+    if(_liveTimer) return;
+    _liveTimer=setTimeout(function(){ _liveTimer=null; liveRender(); }, 1600);
+    return;
+  }
+  _lastLive=now; _pendRender=false;
+  var y=0; try{ y=window.scrollY||0; }catch(e){}
+  if(S && S.page && typeof render==="function"){
+    try{ render(); }catch(e){}
+    try{ if(y) window.scrollTo({top:y}); }catch(e){}
+  }
+}
+document.addEventListener("focusout", function(){
+  setTimeout(function(){ if(_pendRender && !isTypingNow()){ _pendRender=false; if(S&&S.page) render(); } }, 500);
+}, true);
+
 function pullLiveData(){
   try{
     fetch("./pdt-data.json",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;}).then(function(j){
       if(!j || !j.people || !j.people.length) return;
+      var sig=(j.date||"")+"|"+(j.people||[]).length+"|"+(j.depts||[]).length+"|"+JSON.stringify(j.weights||{})+"|"+(j.surveys?Object.keys(j.surveys).length:0);
       ["date","weights","surveys","roster","models","people","depts","tasklist","orglist","bank"].forEach(function(k){
         if(j[k]!==undefined) DATA[k]=j[k];
       });
       try{ window.__DATA_DATE = j.date || ""; }catch(e){}
-      if(S && S.page && typeof render==="function") render();
+      if(window.__DATA_SIG!==sig){ window.__DATA_SIG=sig; liveRender(); }
       if(S && S.role==="emp" && typeof paintSync==="function") paintSync();
     }).catch(function(){});
   }catch(e){}
@@ -5152,7 +5285,7 @@ function pullLiveEvals(){
       });
       if(add){
         saveEvals(a);
-        if(S && S.page && typeof render==="function") render();
+        liveRender();
       }
     }).catch(function(){});
   }catch(e){}
@@ -5166,12 +5299,13 @@ function pullLiveRoles(){
       var n=0;
       Object.keys(j.roles).forEach(function(k){
         var srv=j.roles[k]||{}, cur=loc[k]||{};
+        if(JSON.stringify(srv)===JSON.stringify(cur)) return;
         if((srv.at||0) >= (cur.at||0)){ loc[k]=srv; n++; }
       });
       if(n){
         localStorage.setItem("pdt_pl_assign_v1",JSON.stringify(loc));
         try{ applyPl(); }catch(e){}
-        if(S && S.page && typeof render==="function") render();
+        liveRender();
       }
     }).catch(function(){});
   }catch(e){}
@@ -5207,7 +5341,7 @@ pullLiveData(); pullLiveRoles(); pullLiveEvals();
     };
     var startPoll=function(){
       if(pollT) return;
-      tick(); pollT=setInterval(tick, 5000);
+      tick(); pollT=setInterval(tick, 15000);
     };
     var stopPoll=function(){ if(pollT){ clearInterval(pollT); pollT=null; } };
     var open=function(){
@@ -5215,7 +5349,7 @@ pullLiveData(); pullLiveRoles(); pullLiveEvals();
       es.onopen=function(){ live=true; stopPoll(); mount(); };
       es.onerror=function(){ live=false; startPoll(); mount(); };
       setTimeout(function(){ if(!live) startPoll(); }, 6000);
-      setInterval(function(){ pullLiveEvals(); pullLiveRoles(); }, 15000);
+      setInterval(function(){ if(!document.hidden){ pullLiveEvals(); pullLiveRoles(); } }, 30000);
       es.onmessage=function(e){
         var ev={}; try{ ev=JSON.parse(e.data); }catch(x){ return; }
         if(ev.type==="roles"){ pullLiveRoles(); }
@@ -5232,6 +5366,7 @@ pullLiveData(); pullLiveRoles(); pullLiveEvals();
     if(typeof restoreSession==="function" && restoreSession()){
       try{ boot(); }catch(e){}
     }
+    setTimeout(function(){ if(typeof mountDraftBar==="function") mountDraftBar(); }, 900);
   }catch(e){}
 })();
 </script>
