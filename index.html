@@ -730,6 +730,10 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 .tcur a.addp:hover{background:rgba(0,212,255,.12)}
 .tchip a.rm{color:#8a6d6d}
 .tchip a.rm:hover{color:#FF6B6B}
+.qz-by{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0 4px;padding:10px 14px;background:rgba(0,212,255,.05);border:1px solid rgba(0,212,255,.16);border-radius:9px}
+.qz-by>span{font-size:12px;color:#8aa7bb;white-space:nowrap}
+.qz-by input{flex:1;min-width:180px;max-width:300px;background:rgba(255,255,255,.04);border:1px solid rgba(0,212,255,.25);border-radius:7px;padding:8px 10px;color:#E8F4FA;font-size:13px;outline:none}
+.qz-by em{font-style:normal;font-size:11.5px;color:#FFB020}
 </style>
 </head>
 <body>
@@ -2267,6 +2271,8 @@ function quizHTML(){
     </div>
     <div class="qz-bar"><i id="qz-prog" style="width:${done/tot*100}%"></i></div>
     <div class="qz-meta"><span id="qz-cnt">${done}/${tot} 题已答</span><span>第 ${q.sec+1}/${q.spec.secs.length} 页 · ${esc(q.spec.title)} ${esc(q.spec.ver)}</span></div>
+    <div class="qz-by"><span>评价人（必填）</span><input id="qz-by" value="${esc(S.by||S.me||"")}" placeholder="填写你的姓名，将记录在答卷里"
+      oninput="S.by=this.value.trim()"><em id="qz-by-hint">${(S.by||S.me||"").trim()?"":"未填写无法提交"}</em></div>
     ${sec.map(i=>`<div class="qz-q" id="q-${i.id}">
       <div class="qz-dom">${esc(i.domain)} · ${esc(i.name)}</div>
       <div class="qz-t">${esc(i.q)}</div>
@@ -2282,7 +2288,18 @@ function quizHTML(){
   </div>`;
 }
 function qzSubmit(){
-  const q=S.quiz, miss=q.spec.items.filter(i=>!q.ans[i.id]);
+  const q=S.quiz;
+  const byEl=document.getElementById("qz-by");
+  if(byEl) S.by=(byEl.value||"").trim();
+  const byName=(S.by||S.me||"").trim();
+  if(!byName){
+    const h=document.getElementById("qz-by-hint");
+    if(h){ h.textContent="评价人必填，请先填写你的姓名"; h.style.color="#FF6B6B"; }
+    if(byEl){ byEl.style.borderColor="#FF6B6B"; byEl.focus(); }
+    window.scrollTo({top:0,behavior:"smooth"});
+    return;
+  }
+  const miss=q.spec.items.filter(i=>!q.ans[i.id]);
   if(miss.length){
     const idx=q.spec.secs.findIndex(s=>s.some(i=>i.id===miss[0].id));
     if(idx>=0) q.sec=idx;
@@ -2298,7 +2315,7 @@ function qzSubmit(){
   const domains=Object.keys(dm).map(d=>({d,v:+(dm[d].reduce((a,b)=>a+b,0)/dm[d].length).toFixed(2)}));
   const rec={sid:"e"+Date.now()+"_"+Math.random().toString(36).slice(2,6),
     role:q.role,ver:q.spec.ver,title:q.spec.title,pid:q.spec.pid,
-    target:q.target,targetEmp:q.targetEmp,by:(S.by||S.me),byRole:S.role,kind:q.kind,at:todayStr(),
+    target:q.target,targetEmp:q.targetEmp,by:byName,byRole:S.role,kind:q.kind,at:todayStr(),
     score,grade:gradeOf(score),pass:sc.filter(x=>x>=3).length,total:items.length,domains,items};
   const a=localEvals(); a.push(rec); saveEvals(a);
   pushRemote(rec);
