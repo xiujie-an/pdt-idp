@@ -712,7 +712,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-15 15:40">v7.4</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-15 16:30">v7.5</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -3179,8 +3179,8 @@ function profileHTML(p, self){
 function idpOf(name){
   const raw = localStorage.getItem("pdt_idp_"+name);
   if(raw){ try{ return JSON.parse(raw); }catch(e){} }
-  const p = ppl(name);
-  return {planName:(p.idp&&p.idp.planName)||`2026 ${p.short} IDP · ${name}`,
+  const p = ppl(name)||{};
+  return {planName:(p.idp&&p.idp.planName)||`2026 ${p.short||p.post||"IDP"} · ${name}`,
           acts:((p.idp&&p.idp.acts)||[]).map(a=>({...a})), savedAt:0};
 }
 function autoActs(p){
@@ -3234,14 +3234,44 @@ function actCard(p, a, i){
   </div>`;
 }
 
+/* ---------- 潜能考察计划（后备人才）与提升专项合并展示 ---------- */
+function backupBox(name, canEdit){
+  const bk=poolOfMe(name);
+  if(!bk) return "";
+  const plan=bk.plan||[];
+  const pill=x=>x.st===2?'<span class="badge g2" style="font-size:10px">已完成</span>'
+    :x.st===1?'<span class="badge g3" style="font-size:10px">进行中</span>'
+    :'<span class="badge gray" style="font-size:10px">未开始</span>';
+  return `<div class="sec">
+    <div class="sec-t">潜能考察计划 <small>后备岗位：${esc(bk.job)} · ${bk.pass}/${bk.tot} 项完成${bk.ready?" · 已达标":""}</small></div>
+    <div class="card" style="padding:14px 18px">
+      <div class="tiny" style="line-height:1.8;margin-bottom:8px">本人是「${esc(bk.job)}」的后备人选（${esc(bk.dept||"")}）。考察项与上面的提升专项合并执行、合并考核，不需要再单独做一份计划。</div>
+      ${plan.map((x,i)=>`<div style="display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid rgba(255,255,255,.06)">
+        <b style="color:#7f9cb0;font-size:12px;min-width:16px">${i+1}</b>
+        <div style="flex:1"><div style="font-size:12.5px;line-height:1.6">${esc(x.t||"")}</div>${x.due?`<div class="tiny">计划完成 ${esc(x.due)}</div>`:""}</div>
+        ${pill(x)}
+      </div>`).join("")||'<div class="tiny">还没有考察项，可到「后备池」为该后备添加。</div>'}
+      ${canEdit?`<div class="planbar"><button onclick="go('pool')">去后备池管理考察计划</button></div>`:""}
+    </div>
+  </div>`;
+}
+function plainProfile(p){
+  return `<h1>${esc(p.name)}</h1>
+  <div class="sub">${esc(p.dept||"未标注部门")}${p.short?" · "+esc(p.short):""}${p.emp?" · "+esc(p.emp):""}</div>
+  <div class="sec"><div class="card" style="padding:18px 22px">
+    <b style="font-size:13px">尚未完成测评</b>
+    <div class="tiny" style="margin-top:8px;line-height:1.9">该同事还没有能力测评档案，暂时没有短板数据与系统建议。可以先手工制定提升专项，等测评完成后按短板自动补齐建议。</div>
+  </div></div>`;
+}
 function idpBox(p, canEdit){
   const d = idpOf(p.name);
+  p.weak=p.weak||[];
   if(!(d.acts||[]).length && (p.weak||[]).length) d.acts = autoActs(p);
   const dirty = idpDirty(p.name);
   const st = dirty
     ? `<span class="st ok">已保存本机修改 · ${new Date(d.savedAt).toLocaleString("zh-CN",{hour12:false}).replace(/:\d\d$/,"")} · 待同步多维表格</span>`
     : `<span class="st">当前为系统建议 · 未修改</span>`;
-  const miss = p.weak.filter(w=>!(d.acts||[]).some(a=>a.elem===w.name));
+  const miss = (p.weak||[]).filter(w=>!(d.acts||[]).some(a=>a.elem===w.name));
   return `<div class="sec">
     <div class="sec-t">IDP 提升专项 <small>依据能力短板生成 · ${d.acts.length} 项专项</small></div>
     <div class="ai-warn">以下内容由 AI 根据能力短板自动生成，须与直属主管或部门负责人充分讨论、达成一致后，再保存为本年度 IDP 提升计划。</div>
@@ -3738,19 +3768,33 @@ function membersHTML(name){
 
 function deptPlanHTML(name){
   const ms=deptPpl(name).sort((a,b)=>a.score-b.score);
-  if(!ms.length) return `<h1>提升计划</h1><div class="sub">${esc(deptTitle(name))} · 按综合分升序排列 · 点“制定/修改”进入专项编辑</div>`+pendingHTML(name);
-  return `<h1>提升计划</h1><div class="sub">${esc(deptTitle(name))} · 按综合分升序排列 · 点“制定/修改”进入专项编辑</div>
+  /* 部门在册的每一个人都能制定提升计划：已测评的按分数升序在前，未测评的按姓名排在后面 */
+  const rows=[]; const seen=new Set();
+  ms.forEach(p=>{ rows.push({p:p, n:p.name, done:true}); seen.add(p.name); });
+  [...deptMemberNames(name)].sort((a,b)=>a.localeCompare(b,"zh")).forEach(n=>{
+    if(seen.has(n)) return; seen.add(n);
+    const r=(ORG()||[]).find(x=>x.n===n)||{};
+    rows.push({p:null, n:n, done:false, d:r.d||"", role:(r.role||r.pos||"")});
+  });
+  if(!rows.length) return `<h1>提升计划</h1><div class="sub">${esc(deptTitle(name))} · 按综合分升序排列 · 点“制定/修改”进入专项编辑</div>`+pendingHTML(name);
+  const nBk=rows.filter(r=>poolOfMe(r.n)).length;
+  return `<h1>提升计划</h1><div class="sub">${esc(deptTitle(name))} · 本部门在册 ${rows.length} 人（已测评 ${ms.length} 人，未测评 ${rows.length-ms.length} 人）· 已测评按综合分升序 · 点“制定/修改”进入专项编辑${nBk?" · "+nBk+" 人带后备考察计划":""}</div>
   <div class="sec"><div class="card" style="padding:6px 14px 10px"><table>
-    <thead><tr><th>姓名</th><th>角色</th><th>综合分</th><th>核心短板</th><th>专项数</th><th>计划状态</th><th></th></tr></thead>
+    <thead><tr><th>姓名</th><th>角色</th><th>综合分</th><th>核心短板</th><th>提升专项</th><th>潜能考察</th><th>计划状态</th><th></th></tr></thead>
     <tbody>
-    ${ms.map(p=>{const d=idpOf(p.name);return `<tr>
-      <td><b>${esc(p.name)}</b></td>
-      <td class="tiny">${esc(p.short)}</td>
-      <td class="num" style="color:${GC[p.grade]}">${p.score.toFixed(2)}</td>
-      <td class="tiny">${esc(p.weak.map(w=>w.name).join("、"))}</td>
-      <td class="num">${d.acts.length}</td>
-      <td>${idpDirty(p.name)?'<span class="badge g3" style="font-size:10px">已修改</span>':'<span class="badge gray" style="font-size:10px">系统建议</span>'}</td>
-      <td style="text-align:right"><button class="btn ghost" style="width:auto;padding:6px 12px;font-size:11.5px" onclick="openDetail('${enc(p.name)}')">制定 / 修改</button></td>
+    ${rows.map(r=>{
+      const p=r.p, n=r.n, d=idpOf(n), bk=poolOfMe(n);
+      const role=p?p.short:(r.role||"");
+      const jab=bk?`<span class="badge g3" style="font-size:10px">${esc(bk.job)} · ${bk.pass}/${bk.tot}</span>`:'<span class="tiny" style="color:#5f7c92">—</span>';
+      return `<tr>
+      <td><b class="clk" onclick="openDetail('${enc(n)}')">${esc(n)}</b>${p?"":' <span class="badge gray" style="font-size:10px">未测评</span>'}</td>
+      <td class="tiny">${esc(role||"—")}</td>
+      <td class="num" style="color:${p?GC[p.grade]:"#5f7c92"}">${p?p.score.toFixed(2):"—"}</td>
+      <td class="tiny">${p?esc((p.weak||[]).map(w=>w.name).join("、")):'<span style="color:#5f7c92">待测评后生成</span>'}</td>
+      <td class="num">${d.acts.length||"—"}</td>
+      <td class="tiny">${jab}</td>
+      <td>${!p?'<span class="badge gray" style="font-size:10px">未测评</span>':(idpDirty(n)?'<span class="badge g3" style="font-size:10px">已修改</span>':'<span class="badge gray" style="font-size:10px">系统建议</span>')}</td>
+      <td style="text-align:right"><button class="btn ghost" style="width:auto;padding:6px 12px;font-size:11.5px" onclick="openDetail('${enc(n)}')">制定 / 修改</button></td>
     </tr>`}).join("")}
     </tbody></table></div>
     <div class="planbar" style="margin-top:14px">
@@ -3770,7 +3814,10 @@ function openDetail(name){
 }
 function memberDetailHTML(name){
   const p=ppl(name);
-  return profileHTML(p,false) + idpBox(p,true);
+  if(p) return profileHTML(p,false) + backupBox(name,true) + idpBox(p,true);
+  const r=(ORG()||[]).find(x=>x.n===name)||{};
+  const fake={name:name, emp:r.e||"", dept:r.d||"", short:r.role||r.pos||"", post:r.role||r.pos||"", weak:[], items:[], idp:null};
+  return plainProfile(fake) + backupBox(name,true) + idpBox(fake,true);
 }
 
 /* ---------- HR ---------- */
