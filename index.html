@@ -748,7 +748,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-14 19:40">v7.20</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-14 19:52">v7.21</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -3921,8 +3921,28 @@ function zoneBlock(g,i,ex){
           <div class="tiny">${esc(w.domain)} · 可作为组内经验输出</div></div>`).join("")}
       </div>
     </div>
-    <div class="sec-t" style="margin-top:20px">${esc(nm)}成员 <small>${g.ms.length} 人 · 点行查看档案与提升计划</small></div>
+    <div class="sec-t" style="margin-top:20px">${esc(nm)}成员 <small>${g.ms.length} 人已出分 · 点行查看档案与提升计划</small></div>
     ${memberTable(g.ms)}
+    ${(()=>{
+      try{
+        const have=new Set(g.ms.map(p=>p.name));
+        const cand=tlRows().filter(r=>!r.p && !have.has(r.n)).filter(r=>{
+          const dd=r.dept||deptOf(r.n)||"";
+          try{ return zoneOf({dept:dd, short:r.role||""})===g.z; }catch(e){ return false; }
+        });
+        if(!cand.length) return "";
+        return `<div class="sec-t" style="margin-top:16px">已加入名册 · 待测评 <small>${cand.length} 人 · 测完自动进入上表并计入领域均分</small></div>
+        <div class="card" style="padding:6px 14px 10px"><div class="tw"><table>
+        <thead><tr><th>姓名</th><th>角色</th><th class="m-hide">服务产品线</th><th class="m-hide">所属部门</th><th>状态</th><th></th></tr></thead><tbody>
+        ${cand.map(r=>`<tr><td><b>${esc(r.n)}</b><div class="tiny">${esc(r.e||"")}</div></td>
+          <td class="tiny">${esc(r.role||"—")}</td>
+          <td class="tiny m-hide">${esc(lineName(r.line)||"—")}</td>
+          <td class="tiny m-hide">${esc(r.dept||deptOf(r.n)||"—")}</td>
+          <td><span class="badge g4">待测评</span></td>
+          <td style="text-align:right"><button class="btn ghost" style="width:auto;padding:4px 9px;font-size:11px" onclick="go('roster')">去名册</button></td></tr>`).join("")}
+        </tbody></table></div></div>`;
+      }catch(e){ return ""; }
+    })()}
   </div>`;
 }
 
@@ -5378,13 +5398,15 @@ pullLiveData(); pullLiveRoles(); pullLiveEvals();
     dot.id="pdt-live";
     dot.style.cssText="position:fixed;right:14px;bottom:14px;z-index:9999;display:flex;align-items:center;gap:6px;"+
       "padding:5px 11px;border-radius:999px;font-size:11.5px;background:rgba(10,20,30,.82);"+
-      "border:1px solid rgba(255,255,255,.12);color:#8aa7bb;backdrop-filter:blur(6px);cursor:default;user-select:none";
+      "border:1px solid rgba(255,255,255,.12);color:#8aa7bb;backdrop-filter:blur(6px);cursor:pointer;user-select:none";
+    dot.title="点一下看同步诊断";
     dot.innerHTML='<i style="width:7px;height:7px;border-radius:50%;background:#5f7c92;display:inline-block"></i><span>连接中…</span>';
     var paint=function(){
       var i=dot.querySelector("i"), sp=dot.querySelector("span");
       if(live){ i.style.background="#3DDC97"; i.style.boxShadow="0 0 8px #3DDC97"; sp.textContent="实时同步"; dot.style.color="#3DDC97"; dot.title="服务端有变化会自动刷新"; }
       else{ i.style.background="#FF6B6B"; i.style.boxShadow="none"; sp.textContent="未连同步服务 · 改动不会传出去"; dot.style.color="#FF6B6B"; dot.title="这一页没有连上同步服务，你在这里的改动只存在本机"; }
     };
+    dot.onclick=function(){ try{ window.pdtLiveDiag&&window.pdtLiveDiag(); }catch(e){} };
     var mount=function(){ if(!dot.parentNode && document.body) document.body.appendChild(dot); paint(); };
     if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",mount); else mount();
     var pollT=null, verKey="";
@@ -5421,6 +5443,37 @@ pullLiveData(); pullLiveRoles(); pullLiveEvals();
 function pdtIsStatic(){
   try{ return /doubao\.link$/.test(location.hostname); }catch(e){ return false; }
 }
+window.pdtLiveDiag=async function(){
+  try{
+    var box=document.getElementById("pdt-diag");
+    if(box){ box.remove(); return; }
+    box=document.createElement("div"); box.id="pdt-diag";
+    box.style.cssText="position:fixed;right:14px;bottom:54px;z-index:10000;max-width:400px;padding:14px 16px;"+
+      "border-radius:12px;background:#0b1620;border:1px solid rgba(255,255,255,.16);color:#cfe3ef;"+
+      "font-size:12px;line-height:1.85;box-shadow:0 12px 34px rgba(0,0,0,.55)";
+    box.innerHTML='<b>同步诊断</b><div style="margin-top:6px;color:#8aa7bb">检测中…</div>';
+    document.body.appendChild(box);
+    var L=["地址："+location.host+location.pathname];
+    L.push(pdtIsStatic()?"页面：豆包线上版（没有后端，改动只存本机）":"页面：内网服务版");
+    try{
+      var rv=await fetch("/api/ver?_="+Date.now(),{cache:"no-store"});
+      var jv=await rv.json();
+      L.push("同步服务：<span style=\"color:#3DDC97\">在（服务端页面 "+esc(jv.v||"?")+"）</span>");
+    }catch(e){
+      L.push("同步服务：<span style=\"color:#FF6B6B\">连不上</span>（服务没启动，或还是旧版程序）");
+    }
+    try{
+      var rd=await fetch("/api/diag?_="+Date.now(),{cache:"no-store"});
+      var jd=await rd.json();
+      L.push("飞书："+(jd.feishu?"<span style=\"color:#3DDC97\">已连通</span>":"<span style=\"color:#FF6B6B\">"+(jd.feishuMsg||"连不上")+"</span>"));
+      L.push("已收答卷："+(jd.evals||0)+" 份");
+    }catch(e){
+      L.push("飞书自检：接口不存在（服务是旧版，重启一次就有）");
+    }
+    box.innerHTML='<b>同步诊断</b><div style="margin-top:6px">'+L.join("<br>")+'</div>'+
+      '<div style="margin-top:8px;color:#5f7c92;font-size:11px">点一下右下角胶囊可关闭</div>';
+  }catch(e){}
+};
 window.pdtCopyAddr=function(el){
   try{ navigator.clipboard.writeText("http://10.10.35.47:8080/pdt.html"); el.textContent="已复制内网地址"; }catch(e){}
 };
