@@ -1385,7 +1385,7 @@ function boot(){
   }else if(S.role==="dept"){
     const _opts=scopeOpts(S.acc);
     const _sw=_opts.length>1?`<select onchange="switchScope(this.value)" style="margin-top:8px;width:100%;background:#0d1b2e;color:#dbe8f5;border:1px solid #1e3a5f;border-radius:6px;padding:6px;font-size:12px">`+_opts.map(function(o){return `<option value="${esc(o.v)}"${o.v===S.dept?" selected":""}>${esc(o.t)}</option>`;}).join("")+`</select>`:"";
-    who.innerHTML=`<div class="n" title="${esc(deptTitle(S.dept))}">${esc(deptShort(S.dept))}</div><div class="d">部门视角 · ${orgRowsOf(S.dept).length||deptNames(S.dept).length} 人</div>${_sw}`;
+    who.innerHTML=`<div class="n" title="${esc(deptTitle(S.dept))}">${esc(deptShort(S.dept))}</div><div class="d">部门视角 · ${orgRowsOf(S.dept).length||deptNames(S.dept).length||staffOf(S.dept).length} 人</div>${_sw}`;
     nav.innerHTML=`<button class="on" onclick="go('board')">团队看板</button>
       <button onclick="go('members')">成员明细</button>
       <button onclick="go('deptplan')">提升计划</button>
