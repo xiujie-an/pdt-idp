@@ -748,7 +748,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-14 17:53">v7.16</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-14 19:07">v7.17</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -3009,6 +3009,15 @@ function syncUrl(){
   }catch(e){}
   return "";
 }
+function pushAssignApi(name, role, line, isPL, cb){
+  try{
+    const p=ppl(name)||{};
+    fetch("/api/assign",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({name:name, emp:(p.emp||""), role:role, line:(line||""), isPL:!!isPL})})
+      .then(r=>r.json()).then(j=>{ if(cb) cb(j||{}); })
+      .catch(()=>{ if(cb) cb(null); });
+  }catch(e){ if(cb) cb(null); }
+}
 function markSynced(sid){
   try{
     const a=localEvals(); let ch=false;
@@ -4309,14 +4318,10 @@ function talentSetRole(n0, role0, line0, isPL, slot0){
   plSave(m); applyPl(); render();
   toast(nm+" → "+role+(isPL?"（PL）":"（移出 PL）"));
   try{ if(!talentScope().some(p=>p.name===nm)) toast("已生效；此人不在当前盘点范围，切换部门或 HR 全景即可看到"); }catch(e){}
-  const pp=ppl(nm)||{};
-  try{
-    fetch("/api/assign",{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({name:nm, emp:pp.emp||"", role:role, line:line, isPL:!!isPL})})
-      .then(r=>r.json())
-      .then(j=>{ toast(j&&j.ok ? (nm+" 已写入多维表格，其他人刷新即可看到") : ("本地已生效；表格未写入（"+((j&&(j.msg||j.error))||"接口不可用")+"）")); })
-      .catch(()=>{});
-  }catch(e){}
+  pushAssignApi(nm, role, line, !!isPL, function(j){
+    if(j && j.ok) toast(nm+" 已写入员工表，其他人几秒内就能看到");
+    else if(j) toast("本机已生效；服务器未写入（"+(j.msg||j.error||"接口不可用")+"）");
+  });
 }
 function taClose(){ const m=document.getElementById("ta-mask"); if(m) m.remove(); }
 const TA_SLOTS=[{k:-1,n:"当前在岗",c:"#E8F4FA"},{k:0,n:"Ready Now",c:"#3DDC97"},{k:1,n:"One job away",c:"#00D4FF"},{k:2,n:"Two job away",c:"#FFC857"},{k:3,n:"待发展",c:"#FF6B6B"}];
@@ -4904,6 +4909,7 @@ function rosterHTML(){
         :`<div class="tiny" style="padding:10px 0">还没有调整记录。上表做增删改后，这里会自动留下时间和操作人。</div>`}
         <div class="planbar" style="margin-top:12px">
           <button class="pri" onclick="tlExport()">导出当前清单 + 日志（JSON）</button>
+          <button onclick="tlSyncAll()">把清单全部同步到服务器</button>
           <button onclick="tlExportAdj()">导出调整记录（同步花名册用）</button>
           <span class="st">导出后可覆盖导入多维表格，作为下一周期的基线</span>
         </div>
@@ -4919,7 +4925,14 @@ function tlAdd(){
   const name=p?(p.name||p.n):v;
   const quiz=ROLE_QUIZ[role]!==undefined?ROLE_QUIZ[role]:role;
   const a=tlAdj();
-  if(tlRows().some(r=>r.n===name&&r.role===role)){ toast(name+" 已在「"+role+"」清单里"); return; }
+  if(tlRows().some(r=>r.n===name&&r.role===role)){
+    toast(name+" 已在「"+role+"」清单里，正在补同步到服务器…");
+    pushAssignApi(name, role, (line==="未填产品线"?"":line), true, function(j){
+      if(j && j.ok) toast(name+" 已同步，其他人几秒内就能看到");
+      else if(j && j.msg) toast("服务器未写入："+j.msg);
+    });
+    return;
+  }
   const dOf=(S.role==="dept"&&S.dept)?S.dept:(deptOf(name)||"");
   const ros=(DATA.roster||[]).find(x=>x.n===name)||{};
   a.adds.push({g:"", line:(line==="未填产品线"?"":line), grp:"调整新增", role:role, quiz:quiz, n:name,
@@ -4931,6 +4944,13 @@ function tlAdd(){
   const inView=tlScope(tlRows()).some(r=>r.n===name);
   toast(inView?("已加入 "+name):(name+" 已加入，但不在当前部门范围（切到 HR 全景或对应部门可看）"));
   render();
+  /* 同步到服务器：写员工表的角色 / 产品线 / 是否参评，其他人几秒内看到 */
+  const _line=(line==="未填产品线"?"":line), _role=role;
+  pushAssignApi(name, _role, _line, true, function(j){
+    if(j && j.ok) toast(name+" 已同步，其他人几秒内就能看到");
+    else if(j && j.msg) toast(name+" 只在本机生效："+j.msg+"（需先在多维表格员工表建档）");
+    else if(j) toast(name+" 只在本机生效：服务器未响应");
+  });
 }
 function tlMenu(ev,n,role,g,grp){
   ev.stopPropagation();
@@ -4954,6 +4974,11 @@ function tlRemove(n,role,g,grp){
   tlAdjSave(a);
   tlLogAdd("移出", name, "移出 "+g+(row&&row.role?" · "+row.role:"")+"（今年不再担任该角色）");
   toast("已移出清单"); render();
+  const _r=(row&&row.role)||"";
+  if(_r) pushAssignApi(name, (PL2ENG[_r]||"工程师"), (row&&row.line)||"", false, function(j){
+    if(j && j.ok) toast(name+" 已同步：员工表标记为不参评");
+    else if(j && j.msg) toast("本机已移出；服务器未写入："+j.msg);
+  });
 }
 function tlRolePick(n){
   const name=decodeURIComponent(n);
@@ -5004,6 +5029,24 @@ function tlSetLine(n,line){
   tlLogAdd("改产品线", name, (old||"未填产品线")+" → "+(line||"未填产品线"));
   const mm=document.getElementById("rp-mask"); if(mm) mm.remove();
   toast(line?"已改为 "+line:"已清空产品线"); render();
+}
+function tlSyncAll(){
+  const rows=tlRows();
+  if(!rows.length) return toast("清单是空的");
+  if(!confirm("把当前清单里的 "+rows.length+" 人全部同步到服务器（写员工表的角色 / 产品线 / 是否参评）？\n\n大约每人 0.4 秒，期间别关页面。")) return;
+  let i=0, ok=0, bad=0;
+  const step=function(){
+    if(i>=rows.length){
+      toast("同步完成：成功 "+ok+" 人"+(bad?("，未建表 "+bad+" 人"):""));
+      pullLiveRoles(); return;
+    }
+    const r=rows[i++];
+    pushAssignApi(r.n, r.role, r.line||"", true, function(j){
+      if(j && j.ok) ok++; else bad++;
+      setTimeout(step, 380);
+    });
+  };
+  step();
 }
 function tlExportAdj(){
   const a=tlAdj();
