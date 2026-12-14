@@ -740,7 +740,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-14 16:59">v7.10</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-14 17:07">v7.11</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -3784,10 +3784,11 @@ function zoneCompare(zones){
   </div>`;
 }
 
-function zoneBlock(g,i){
+function zoneBlock(g,i,ex){
   const st=statsOf(g.ms), nm=zoneName(g.z);
+  const exN=(ex&&ex[g.z])||0;
   return `<div class="sec" id="zone-z${i}">
-    <div class="sec-t">${esc(nm)} <small>${g.ms.length} 人 · 领域均分 ${st.avg.toFixed(2)} · 达标率 ${(st.pass*100).toFixed(0)}%</small></div>
+    <div class="sec-t">${esc(nm)} <small>${g.ms.length} 人 · 领域均分 ${st.avg.toFixed(2)} · 达标率 ${(st.pass*100).toFixed(0)}%${exN?` · 另有 ${exN} 名工程师按角色调整已不计入`:""}</small></div>
     <div class="two" style="margin-top:2px">
       <div>
         <div class="sec-t">${esc(nm)}短板 <small>均分最低的 3 项</small></div>
@@ -3813,6 +3814,7 @@ function boardHTML(name){
   const shorts=[...new Set(ms.map(p=>p.short))];
   const zoneMs=ms.filter(isRoleLayer);
   const zones=zoneGroups(zoneMs);
+  const exZone={}; ms.forEach(p=>{ if(!isRoleLayer(p)) exZone[zoneOf(p)]=(exZone[zoneOf(p)]||0)+1; });
   const multi=zones.length>=2&&ms.length>=6;
   const weakAll=st.rows.filter(r=>r.avg<3).length;
   const head=`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap">
@@ -3837,7 +3839,7 @@ function boardHTML(name){
   if(multi){
     return headAll
       + zoneCompare(zones)
-      + zones.map((g,i)=>zoneBlock(g,i)).join("")
+      + zones.map((g,i)=>zoneBlock(g,i,exZone)).join("")
       + `<div class="sec"><div class="sec-t">全部门成员排名 <small>${ms.length} 人 · 跨领域按综合分排序，点行查看个人档案</small></div>${memberTable(ms)}</div>`+missTable(name);
   }
 
@@ -5057,6 +5059,26 @@ function planBoardHTML(){
       try{ window.__DATA_DATE = j.date || ""; }catch(e){}
       if(S && S.page && typeof render==="function") render();
       if(S && S.role==="emp" && typeof paintSync==="function") paintSync();
+    }).catch(function(){});
+  }catch(e){}
+})();
+/* ===== 角色/产品线调整：从内网服务取服务端版本（所有人共享，实时生效） ===== */
+(function(){
+  try{
+    if(location.protocol!=="http:" && location.protocol!=="https:") return;
+    fetch("/api/roles",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;}).then(function(j){
+      if(!j || !j.ok || !j.roles) return;
+      var loc={}; try{ loc=JSON.parse(localStorage.getItem("pdt_pl_assign_v1")||"{}"); }catch(e){ loc={}; }
+      var n=0;
+      Object.keys(j.roles).forEach(function(k){
+        var srv=j.roles[k]||{}, cur=loc[k]||{};
+        if((srv.at||0) >= (cur.at||0)){ loc[k]=srv; n++; }
+      });
+      if(n){
+        localStorage.setItem("pdt_pl_assign_v1",JSON.stringify(loc));
+        try{ applyPl(); }catch(e){}
+        if(S && S.page && typeof render==="function") render();
+      }
     }).catch(function(){});
   }catch(e){}
 })();
