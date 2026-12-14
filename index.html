@@ -2280,9 +2280,11 @@ function orgRowsOf(d){
       .map(r=>({n:r.n,e:r.e||"",d:r.d,role:r.role,quiz:r.quiz}));
   }
   if(/部$/.test(d)||d.indexOf("PDU")>=0){
-    const s=deptMemberNames(d);
-    if(s.size) return list.filter(r=>s.has(r.n)).map(r=>({n:r.n,e:r.e||"",d:r.d,role:r.role,quiz:r.quiz}));
+    const rows2=list.filter(r=>r.d&&sameDeptFamily(r.d,d));
+    if(rows2.length) return rows2.map(r=>({n:r.n,e:r.e||"",d:r.d,role:r.role,quiz:r.quiz}));
   }
+  const exact=list.filter(r=>r.d===d);
+  if(exact.length) return exact.map(r=>({n:r.n,e:r.e||"",d:r.d,role:r.role,quiz:r.quiz}));
   const my=(DATA.orgDepts||[]).find(x=>x.dept===d);
   if(my&&my.names.length){
     const seen=new Set();
