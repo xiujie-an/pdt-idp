@@ -740,7 +740,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-14 17:07">v7.11</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-14 17:18">v7.13</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -5048,8 +5048,8 @@ function planBoardHTML(){
 })();
 </script>
 <script>
-/* ===== 数据热更新：页面从同目录 pdt-data.json 取最新快照（部署一次，数据自动跟进） ===== */
-(function(){
+/* ===== 实时数据：拉快照 + 拉服务端角色 + 订阅服务端推送（SSE） ===== */
+function pullLiveData(){
   try{
     fetch("./pdt-data.json",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;}).then(function(j){
       if(!j || !j.people || !j.people.length) return;
@@ -5061,9 +5061,8 @@ function planBoardHTML(){
       if(S && S.role==="emp" && typeof paintSync==="function") paintSync();
     }).catch(function(){});
   }catch(e){}
-})();
-/* ===== 角色/产品线调整：从内网服务取服务端版本（所有人共享，实时生效） ===== */
-(function(){
+}
+function pullLiveRoles(){
   try{
     if(location.protocol!=="http:" && location.protocol!=="https:") return;
     fetch("/api/roles",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;}).then(function(j){
@@ -5080,6 +5079,55 @@ function planBoardHTML(){
         if(S && S.page && typeof render==="function") render();
       }
     }).catch(function(){});
+  }catch(e){}
+}
+pullLiveData(); pullLiveRoles();
+/* ===== 实时推送：服务端一有变化，页面自动刷新，不用手动重载 ===== */
+(function(){
+  try{
+    if(location.protocol!=="http:" && location.protocol!=="https:") return;
+    if(!window.EventSource) return;
+    var live=false, es;
+    var dot=document.createElement("div");
+    dot.id="pdt-live";
+    dot.style.cssText="position:fixed;right:14px;bottom:14px;z-index:9999;display:flex;align-items:center;gap:6px;"+
+      "padding:5px 11px;border-radius:999px;font-size:11.5px;background:rgba(10,20,30,.82);"+
+      "border:1px solid rgba(255,255,255,.12);color:#8aa7bb;backdrop-filter:blur(6px);cursor:default;user-select:none";
+    dot.innerHTML='<i style="width:7px;height:7px;border-radius:50%;background:#5f7c92;display:inline-block"></i><span>连接中…</span>';
+    var paint=function(){
+      var i=dot.querySelector("i"), sp=dot.querySelector("span");
+      if(live){ i.style.background="#3DDC97"; i.style.boxShadow="0 0 8px #3DDC97"; sp.textContent="实时同步"; dot.style.color="#3DDC97"; dot.title="服务端有变化会自动刷新"; }
+      else{ i.style.background="#5f7c92"; i.style.boxShadow="none"; sp.textContent="离线模式"; dot.style.color="#8aa7bb"; dot.title="连不到内网服务，只能看到本页自带的数据"; }
+    };
+    var mount=function(){ if(!dot.parentNode && document.body) document.body.appendChild(dot); paint(); };
+    if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",mount); else mount();
+    var pollT=null, verKey="";
+    var tick=function(){
+      fetch("/api/ver?_="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.json():null;}).then(function(j){
+        if(!j) return;
+        if(j.v && verKey && j.v!==verKey){ pullLiveData(); }
+        if(j.v) verKey=j.v;
+        pullLiveRoles();
+      }).catch(function(){});
+    };
+    var startPoll=function(){
+      if(pollT) return;
+      tick(); pollT=setInterval(tick, 8000);
+    };
+    var stopPoll=function(){ if(pollT){ clearInterval(pollT); pollT=null; } };
+    var open=function(){
+      try{ es=new EventSource("/api/stream"); }catch(e){ startPoll(); return; }
+      es.onopen=function(){ live=true; stopPoll(); mount(); };
+      es.onerror=function(){ live=false; startPoll(); mount(); };
+      setTimeout(function(){ if(!live) startPoll(); }, 6000);
+      es.onmessage=function(e){
+        var ev={}; try{ ev=JSON.parse(e.data); }catch(x){ return; }
+        if(ev.type==="roles"){ pullLiveRoles(); }
+        else if(ev.type==="data"){ pullLiveData(); }
+        else if(ev.type==="evals"){ pullLiveData(); }
+      };
+    };
+    open();
   }catch(e){}
 })();
 /* ===== 恢复上次登录（刷新免重登）===== */
