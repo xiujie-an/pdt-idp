@@ -730,6 +730,14 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 .tcur a.addp:hover{background:rgba(0,212,255,.12)}
 .tchip a.rm{color:#8a6d6d}
 .tchip a.rm:hover{color:#FF6B6B}
+.trow a.addp2{margin-left:auto;color:#00D4FF;cursor:pointer;border:1px solid rgba(0,212,255,.25);border-radius:10px;padding:0 8px;font-size:10px;white-space:nowrap;line-height:1.8;opacity:.5;transition:opacity .15s,background .15s;flex:0 0 auto}
+.trow:hover a.addp2{opacity:1}
+.trow a.addp2:hover{background:rgba(0,212,255,.12)}
+.tchip{white-space:nowrap}
+.trow .tchips{flex:1 1 auto;min-width:0}
+.trow .tempty{font-size:11px;color:#445f73}
+.tasel{cursor:pointer;font-size:11px;padding:4px 10px;border-radius:12px;border:1px solid rgba(255,255,255,.12);color:#8aa7bb;background:rgba(255,255,255,.03)}
+.tasel.on{border-color:#00D4FF;color:#00D4FF;background:rgba(0,212,255,.12)}
 .qz-by{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0 4px;padding:10px 14px;background:rgba(0,212,255,.05);border:1px solid rgba(0,212,255,.16);border-radius:9px}
 .qz-by>span{font-size:12px;color:#8aa7bb;white-space:nowrap}
 .qz-by input{flex:1;min-width:180px;max-width:300px;background:rgba(255,255,255,.04);border:1px solid rgba(0,212,255,.25);border-radius:7px;padding:8px 10px;color:#E8F4FA;font-size:13px;outline:none}
@@ -740,7 +748,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-14 17:27">v7.14</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-14 17:47">v7.15</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -4183,32 +4191,97 @@ function compStatus(sc){
   if(sc>=3) return {l:"基本胜任",c:"#FFC857"};
   return {l:"暂不胜任",c:"#FF6B6B"};
 }
-function talentSetRole(n0, role0, line0, isPL){
+const TSLOT_KEY="pdt_talent_slot_v1";
+function tSlotMap(){ try{ return JSON.parse(localStorage.getItem(TSLOT_KEY)||"{}")||{}; }catch(e){ return {}; } }
+function tSlotKey(line,role,name){ return line+"||"+role+"||"+name; }
+function tSlotOf(line,role,p){
+  const v=tSlotMap()[tSlotKey(line,role,p.name)];
+  if(v==null||v==="") return readyBandOf(p);
+  const n=Number(v); return isFinite(n)?n:readyBandOf(p);
+}
+function tSlotSet(line,role,name,slot){
+  try{ const m=tSlotMap(); m[tSlotKey(line,role,name)]=Number(slot); localStorage.setItem(TSLOT_KEY,JSON.stringify(m)); }catch(e){}
+}
+function talentSetRole(n0, role0, line0, isPL, slot0){
   const nm=decodeURIComponent(n0), role=decodeURIComponent(role0), line=decodeURIComponent(line0||"");
+  if(slot0!==undefined && slot0!==null && slot0!=="") tSlotSet(line,role,nm,slot0);
   const m=plAll(); m[nm]={role:role, line:line, isPL:!!isPL, at:Date.now(), by:"人才盘点"};
   plSave(m); applyPl(); render();
   toast(nm+" → "+role+(isPL?"（PL）":"（移出 PL）"));
+  try{ if(!talentScope().some(p=>p.name===nm)) toast("已生效；此人不在当前盘点范围，切换部门或 HR 全景即可看到"); }catch(e){}
+  const pp=ppl(nm)||{};
+  try{
+    fetch("/api/assign",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({name:nm, emp:pp.emp||"", role:role, line:line, isPL:!!isPL})})
+      .then(r=>r.json())
+      .then(j=>{ toast(j&&j.ok ? (nm+" 已写入多维表格，其他人刷新即可看到") : ("本地已生效；表格未写入（"+((j&&(j.msg||j.error))||"接口不可用")+"）")); })
+      .catch(()=>{});
+  }catch(e){}
 }
-function talentAdd(line0, role0){
+function taClose(){ const m=document.getElementById("ta-mask"); if(m) m.remove(); }
+const TA_SLOTS=[{k:-1,n:"当前在岗",c:"#E8F4FA"},{k:0,n:"Ready Now",c:"#3DDC97"},{k:1,n:"One job away",c:"#00D4FF"},{k:2,n:"Two job away",c:"#FFC857"},{k:3,n:"待发展",c:"#FF6B6B"}];
+function taScopeList(){ return [{k:"dept",n:(talentDept()?"本部门":"本范围")},{k:"line",n:"本产品线"},{k:"all",n:"全公司"}]; }
+function taPool(){
+  const line=window._taLine, role=window._taRole, scope=window._taScope||"dept", q=(window._taQ||"").trim();
+  let base = scope==="all" ? (DATA.people||[]).slice()
+    : scope==="line" ? (DATA.people||[]).filter(p=>(pLine(p)||"")===line)
+    : talentScope();
+  base=base.filter(p=>pRole(p)!==role);
+  const tot=base.length;
+  if(q) base=base.filter(p=>(p.name||"").indexOf(q)>=0||(p.dept||"").indexOf(q)>=0||(pRole(p)||"").indexOf(q)>=0);
+  return {tot:tot, n:base.length, list:base.sort((a,b)=>(b.score||0)-(a.score||0)).slice(0,150)};
+}
+function taListHTML(){
+  const r=taPool(), role=window._taRole, line=window._taLine;
+  if(!r.list.length) return '<div class="tiny" style="padding:10px 2px">'+(r.tot?"没有匹配的人，换个关键词":"该范围里没有其他可选人员，切换到「本产品线」或「全公司」再看看")+'</div>';
+  return r.list.map(p=>{
+    const cs=compStatus(p.score), ab=READY_BANDS[readyBandOf(p)];
+    return '<div style="display:flex;align-items:center;gap:10px;padding:7px 2px;border-top:1px solid rgba(255,255,255,.06)">'+
+      '<span><b style="font-size:12.5px;color:#E8F4FA">'+esc(p.name)+'</b> <span class="tiny">'+esc(pRole(p)||"未设角色")+' · '+esc(p.dept||"")+'</span></span>'+
+      '<span style="display:flex;align-items:center;gap:10px;margin-left:auto"><span class="tiny" style="color:'+ab.c+'">'+ab.n+'</span>'+
+      '<span style="color:'+cs.c+';font-size:12px">'+(p.score!=null?p.score.toFixed(2):"—")+' '+cs.l+'</span>'+
+      '<button class="btn" style="width:auto;padding:4px 12px;font-size:11.5px" onclick="talentSetRole(\''+enc(p.name)+'\',\''+enc(role)+'\',\''+enc(line)+'\',true,window._taSlot);taClose()">调入</button></span></div>';
+  }).join("");
+}
+function taRender(){
+  const box=document.getElementById("ta-main"); if(!box) return;
+  const slot=window._taSlot, scope=window._taScope||"dept";
+  box.innerHTML=
+    '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px">'+TA_SLOTS.map(o=>{
+      const on=(Number(o.k)===Number(slot));
+      return '<span class="tasel'+(on?" on":"")+'" style="'+(on?("border-color:"+o.c+";color:"+o.c+";background:rgba(0,212,255,.12)"):"")+'" onclick="taPick('+o.k+')">'+o.n+'</span>';
+    }).join("")+'</div>'+
+    '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 6px">'+
+      taScopeList().map(o=>{const on=scope===o.k;return '<span class="tasel'+(on?" on":"")+'" onclick="taScope(\''+o.k+'\')">'+o.n+'</span>';}).join("")+
+      '<input id="ta-q" placeholder="搜姓名 / 部门 / 现有角色" value="'+esc(window._taQ||"")+'" style="flex:1;min-width:150px;background:#0d1c26;color:#E8F4FA;border:1px solid rgba(0,212,255,.25);border-radius:8px;padding:5px 9px;font-size:12px">'+
+      '<span class="tiny" id="ta-cnt">'+((window._taQ||"").trim()?("匹配 "+taPool().n+" 人"):(taPool().tot+" 人可选"))+'</span>'+
+    '</div>'+
+    '<div id="ta-list" style="max-height:380px;overflow:auto">'+taListHTML()+'</div>';
+  const q=document.getElementById("ta-q");
+  if(q) q.addEventListener("input",function(e){
+    window._taQ=e.target.value;
+    const l=document.getElementById("ta-list"); if(l) l.innerHTML=taListHTML();
+    const c=document.getElementById("ta-cnt"); if(c){ const r=taPool(); c.textContent=(window._taQ||"").trim()?("匹配 "+r.n+" 人"):(r.tot+" 人可选"); }
+  });
+}
+function taPick(k){ window._taSlot=Number(k); taRender(); }
+function taScope(k){ window._taScope=k; taRender(); }
+function talentAdd(line0, role0, slot0){
   const line=decodeURIComponent(line0), role=decodeURIComponent(role0);
-  const cand=talentScope().filter(p=>pRole(p)!==role).sort((a,b)=>(b.score||0)-(a.score||0));
-  const old=document.getElementById("ta-mask"); if(old) old.remove();
+  window._taLine=line; window._taRole=role;
+  window._taSlot=(slot0===undefined||slot0===null||slot0==="")?-1:Number(slot0);
+  window._taScope="dept"; window._taQ="";
+  try{ if(!taPool().tot){ window._taScope="line"; if(!taPool().tot) window._taScope="all"; } }catch(e){}
+  taClose();
   const m=document.createElement("div"); m.id="ta-mask";
   m.style.cssText="position:fixed;inset:0;z-index:9999;background:rgba(4,12,20,.84);display:flex;align-items:flex-start;justify-content:center;padding:44px 20px;overflow:auto";
-  m.innerHTML=`<div style="background:#0b1926;border:1px solid rgba(0,212,255,.28);border-radius:14px;max-width:720px;width:100%;padding:20px 22px">
-    <div style="font-size:15px;font-weight:700;color:#E8F4FA">把谁调入「${esc(role)}」</div>
-    <div class="tiny" style="margin:6px 0 14px">${esc(line)} · 选中后立即改角色与产品线，并纳入应评名册</div>
-    <div style="max-height:420px;overflow:auto">
-    ${cand.length?cand.map(p=>{const cs=compStatus(p.score);return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 2px;border-top:1px solid rgba(255,255,255,.06)">
-      <span><b style="font-size:12.5px">${esc(p.name)}</b> <span class="tiny">${esc(pRole(p)||"")} · ${esc(p.dept||"")}</span></span>
-      <span style="display:flex;align-items:center;gap:10px"><span style="color:${cs.c};font-size:12px">${p.score!=null?p.score.toFixed(2):"—"} ${cs.l}</span>
-      <button class="btn" style="width:auto;padding:5px 12px;font-size:11.5px" onclick="talentSetRole('${enc(p.name)}','${enc(role)}','${enc(line)}',true)">调入</button></span>
-    </div>`}).join(""):'<div class="tiny">该范围内没有其他可选人员</div>'}
-    </div>
-    <div style="display:flex;justify-content:flex-end;margin-top:16px"><button class="btn ghost" style="width:auto;padding:8px 16px;font-size:12.5px" onclick="document.getElementById('ta-mask').remove()">关闭</button></div>
-  </div>`;
-  m.onclick=e=>{ if(e.target===m) m.remove(); };
-  document.body.appendChild(m);
+  m.innerHTML='<div style="background:#0b1926;border:1px solid rgba(0,212,255,.28);border-radius:14px;max-width:780px;width:100%;padding:20px 22px">'+
+    '<div style="font-size:15px;font-weight:700;color:#E8F4FA">往「'+esc(role)+'」里加人</div>'+
+    '<div class="tiny" style="margin:5px 0 12px">'+esc(line)+' · 先选放到哪一栏，再选中人点「调入」；调入会同时改他的角色与产品线并纳入应评名册</div>'+
+    '<div id="ta-main"></div>'+
+    '<div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn ghost" style="width:auto;padding:8px 16px;font-size:12.5px" onclick="taClose()">关闭</button></div></div>';
+  m.onclick=e=>{ if(e.target===m) taClose(); };
+  document.body.appendChild(m); taRender();
 }
 function talentDept(){ return S.role==="hr" ? (S.talentDept||S.dept||"") : (S.dept||""); }
 function talentScope(){
@@ -4264,25 +4337,28 @@ function talentHTML(){
     o.arr.forEach(p=>{ const r=pRole(p)||"未指定角色"; if(!roles.has(r)) roles.set(r,[]); roles.get(r).push(p); });
     const roleArr=[...roles.entries()].map(kv=>({r:kv[0],arr:kv[1],s:tStat(kv[1])})).sort((a,b)=>b.arr.length-a.arr.length);
     const blocks=roleArr.map(ro=>{
-      const holder=ro.arr.slice().sort((x,y)=>(y.score||0)-(x.score||0))[0]||{};
+      const slotM=tSlotMap();
+      const fixed=ro.arr.filter(p=>tSlotOf(o.l,ro.r,p)===-1).sort((x,y)=>(y.score||0)-(x.score||0))[0];
+      const free=ro.arr.filter(p=>slotM[tSlotKey(o.l,ro.r,p.name)]==null);
+      const holder=fixed||free.slice().sort((x,y)=>(y.score||0)-(x.score||0))[0]||ro.arr.slice().sort((x,y)=>(y.score||0)-(x.score||0))[0]||{};
       const hs=compStatus(holder.score);
       const rows=READY_BANDS.map(b=>{
-        const list=ro.arr.filter(p=>readyBandOf(p)===b.k);
-        if(!list.length) return "";
-        return '<div class="trow"><span class="tlbl" style="color:'+b.c+'">'+b.n+' '+list.length+'</span><span class="tchips">'+
-          list.sort((x,y)=>(y.score||0)-(x.score||0)).map(p=>{
+        const list=ro.arr.filter(p=>tSlotOf(o.l,ro.r,p)===b.k && !(fixed&&p.name===fixed.name)).sort((x,y)=>(y.score||0)-(x.score||0));
+        const body=list.length?list.map(p=>{
             const cs=compStatus(p.score);
             return '<span class="tchip" title="'+cs.l+'">'+esc(p.name)+' <i>'+((p.score!=null)?p.score.toFixed(2):"—")+'</i>'+
             '<em style="color:'+cs.c+';font-style:normal;font-size:10.5px">'+cs.l+'</em>'+
             '<a onclick="talentOpen(\''+enc(p.name)+'\')">档案</a>'+
             '<a class="bk-go" onclick="talentBackup(\''+enc(p.name)+'\',\''+enc(ro.r)+'\',\''+enc(o.l)+'\')">定考察</a>'+
             '<a class="rm" onclick="talentSetRole(\''+enc(p.name)+'\',\''+enc(PL2ENG[ro.r]||"其他")+'\',\''+enc(o.l)+'\',false)">移出</a></span>';
-          }).join("")+'</span></div>';
+          }).join(""):'<span class="tempty">— 暂空 —</span>';
+        return '<div class="trow"><span class="tlbl" style="color:'+b.c+'">'+b.n+' '+list.length+'</span><span class="tchips">'+body+'</span>'+
+          '<a class="addp2" onclick="talentAdd(\''+enc(o.l)+'\',\''+enc(ro.r)+'\','+b.k+')">+ 加人</a></div>';
       }).join("");
       return '<div class="tblock">'+
         '<div class="thd"><b>'+esc(ro.r)+'</b><span>'+ro.arr.length+' 人 · 均分 '+ro.s.avg.toFixed(2)+' · 达标 '+(ro.s.rate3*100).toFixed(0)+'%</span></div>'+
         '<div class="tcur">当前在岗：<b>'+esc(holder.name||"—")+'</b> <span style="color:'+hs.c+'">'+(holder.score!=null?holder.score.toFixed(2):"—")+' '+hs.l+'</span>'+
-          '<a class="addp" onclick="talentAdd(\''+enc(o.l)+'\',\''+enc(ro.r)+'\')">+ 加人</a></div>'+
+          '<a class="addp" onclick="talentAdd(\''+enc(o.l)+'\',\''+enc(ro.r)+'\',-1)">+ 加人</a></div>'+
         rows+'</div>';
     }).join("");
     return '<div class="card" style="margin-top:14px"><div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px">'+
