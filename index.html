@@ -748,7 +748,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-14 20:14">v7.23</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-14 20:24">v7.24</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -1583,10 +1583,12 @@ function applyPl(){
     if(o.isPL!==undefined) p.inScope=!!o.isPL;
   });
 }
+const LINE_EXTRA=["北斗装备产品线"];
 function plLines(){
   const s=new Set();
-  (DATA.people||[]).forEach(p=>{ const l=pLine(p); if(l) s.add(l); });
-  try{ allLines().forEach(x=>{ if(x) s.add(x); }); }catch(e){}
+  (DATA.people||[]).forEach(p=>{ const l=lineName(pLine(p)); if(lineValid(l)) s.add(l); });
+  try{ allLines().forEach(x=>{ const l=lineName(x); if(lineValid(l)) s.add(l); }); }catch(e){}
+  LINE_EXTRA.forEach(x=>s.add(x));
   return [...s].sort((a,b)=>a.localeCompare(b,"zh"));
 }
 /* ---------- 综合分口径（与后端一致） ---------- */
