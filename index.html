@@ -903,7 +903,7 @@ function mergeDepts(){
   (DATA.people||[]).forEach(p=>{ p.orgDept=p.orgDept||p.dept; if(map.has(p.dept)) p.dept=map.get(p.dept); });
   (DATA.roster||[]).forEach(r=>{ r.orgDept=r.orgDept||r.d; if(r.d&&map.has(r.d)) r.d=map.get(r.d); });
   if(DATA.tasklist&&DATA.tasklist.rows) DATA.tasklist.rows.forEach(r=>{ if(r.d&&map.has(r.d)) r.d=map.get(r.d); });
-  if(DATA.orglist&&DATA.orglist.rows) DATA.orglist.rows.forEach(r=>{ r.orgDept=r.orgDept||r.d; if(r.hrx) return; if(r.d&&map.has(r.d)) r.d=map.get(r.d); });
+  if(DATA.orglist&&DATA.orglist.rows) DATA.orglist.rows.forEach(r=>{ r.orgDept=r.orgDept||r.d; });
 }
 mergeDepts();
 
