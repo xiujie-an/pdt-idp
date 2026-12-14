@@ -706,13 +706,31 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 .idchip.eng{color:#8AA7BB;border-color:rgba(255,255,255,.16);background:rgba(255,255,255,.05)}
 .idchip.eng:hover{color:#CFE6F5;border-color:rgba(255,255,255,.3)}
 
+.bsv:hover{filter:brightness(1.25)}
+.bs-lv{font-size:12.5px;line-height:1.8;color:#cfe4f2;background:rgba(255,255,255,.03);border-left:2px solid rgba(0,212,255,.5);padding:8px 12px;margin-bottom:6px;border-radius:0 6px 6px 0}
+.bs-lv b{color:#00D4FF;margin-right:10px;font-weight:600}
+.tblock{background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:12px 14px}
+.thd{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px}
+.thd b{font-size:12.5px;color:#E8F4FA}
+.thd span{font-size:11px;color:#5f7c92}
+.trow{display:flex;gap:10px;align-items:flex-start;padding:6px 0;border-top:1px dashed rgba(255,255,255,.06)}
+.tlbl{font-size:11px;min-width:96px;white-space:nowrap;line-height:1.9}
+.tchips{display:flex;flex-wrap:wrap;gap:6px}
+.tchip{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);border-radius:14px;padding:2px 8px 2px 10px;color:#cfe4f2}
+.tchip i{font-style:normal;color:#00D4FF;font-variant-numeric:tabular-nums}
+.tchip a{font-size:10.5px;color:#5f7c92;cursor:pointer;text-decoration:none}
+.tchip a:hover{color:#00D4FF}
+.tchip a.bk-go{color:#FFC857}
+.tkpi{flex:0 0 116px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:10px 12px}
+.tkv{font-size:19px;font-weight:700;line-height:1.25;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tkk{font-size:10.5px;color:#5f7c92;margin-top:3px;white-space:nowrap;letter-spacing:.2px}
 </style>
 </head>
 <body>
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-15 17:40">v7.7</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-14 18:20">v7.8</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -1441,7 +1459,7 @@ function boot(){
       nav.innerHTML=`<button class="on" onclick="go('profile')">我的档案</button>
         <button onclick="go('plan')">我的提升计划</button>
         <button onclick="go('mytest')">我的测评</button>
-        <button onclick="go('evals')">评价他人</button>`;
+        <button onclick="go('evals')">评价他人</button>`+(isLineViewer(p)?`<button onclick="go('lineview')">产品线分析</button>`:"");
     }else{
       who.innerHTML=`<div class="n">${esc(S.me)}</div><div class="d">尚未测评</div>`;
       nav.innerHTML=`<button class="on" onclick="go('mytest')">我的测评</button>
@@ -1464,6 +1482,7 @@ function boot(){
       <button onclick="go('tasks')">测评任务</button>
       <button onclick="go('roster')">应评名册</button>
       <button onclick="go('pool')">后备池</button>
+      <button onclick="go('talent')">人才盘点</button>
       <button onclick="go('analysis')">数据分析</button>`;
   }else{
     who.innerHTML=`<div class="n">HR 全景</div><div class="d">全部 ${DATA.people.length} 人 · ${DATA.models.length} 套模型</div>`;
@@ -1473,6 +1492,7 @@ function boot(){
       <button onclick="go('planboard')">提升计划总览</button>
       <button onclick="go('evals')">评价他人</button>
       <button onclick="go('pool')">后备池</button>
+      <button onclick="go('talent')">人才盘点</button>
       <button onclick="go('hranalysis')">数据分析</button>
       <button onclick="go('mgracct')">主管账号</button>`;
   }
@@ -1484,7 +1504,7 @@ function painSyncLater(){ paintSync(); if(S.role!=="emp") pullRemote(); }
 const PAGE_NAME={profile:"我的档案",plan:"我的提升计划",mytest:"我的测评",evals:"评价他人",tasks:"测评任务",
   board:"团队看板",members:"成员明细",deptplan:"提升计划",all:"全员名录",hrprog:"测评进度",hrdept:"部门进度",
   rolelist:"角色清单",roster:"应评名册",planboard:"提升计划总览",detail:"个人档案",weights:"领域权重",pool:"后备池",mgrteam:"我的团队",mgracct:"主管账号",
-  analysis:"数据分析",hranalysis:"数据分析"};
+  analysis:"数据分析",hranalysis:"数据分析",talent:"人才盘点",lineview:"产品线分析"};
 /* 需要显示返回条的下钻页 */
 const DRILL_PAGES={members:1,deptplan:1,detail:1,rolelist:1,weights:1,hrdept:1};
 function snapNow(){ return {page:S.page,dept:S.dept,sel:S.sel,mf:S.mf,rs:S.rs,rlf:S.rlf,tls:S.tls,
@@ -1594,13 +1614,87 @@ function canEditScore(p){
   if(S.role==="dept") return canRankP(p);
   return false;
 }
+function bankItemOf(p, itemName){
+  try{
+    const b=(DATA.bank||{})[pRole(p)]; if(!b) return null;
+    for(const d of (b.domains||[])){
+      const it=(d.items||[]).find(x=>x.name===itemName);
+      if(it) return {domain:d.name||"", q:it.q||"", o:it.o||[]};
+    }
+  }catch(e){}
+  return null;
+}
+function bsLevelText(bi, v){
+  if(!bi||!bi.o||!bi.o.length) return "";
+  const r=Math.round(v);
+  const pick=t=>{ const o=bi.o.find(x=>x.s===t); return o?o.t:""; };
+  if(Math.abs(v-r)<0.01){ const t=pick(r); return t?'<div class="bs-lv"><b>'+r+' 分</b>'+esc(t)+'</div>':""; }
+  const lo=Math.floor(v), hi=Math.ceil(v);
+  return [lo,hi].map(t=>{ const x=pick(t); return x?'<div class="bs-lv"><b>'+t+' 分</b>'+esc(x)+'</div>':""; }).join("");
+}
 function editBScore(n, idx){
   const name=decodeURIComponent(n), p=ppl(name), it=p.items[idx];
   const cur=(it.__ob!=null?it.__ob:it.B);
-  const v=prompt("修改「"+it.name+"」的直属上级（N+1）评分\n当前 "+(cur!=null?cur.toFixed(1):"无上级评")+" 分；只改这一项原始分，综合分按口径自动重算。\n请输入 1–5（0.5 步进）：", cur!=null?cur.toFixed(1):"3.0");
-  if(v==null||v==="") return;
-  const num=Math.round(parseFloat(v)*2)/2;
-  if(!isFinite(num)||num<1||num>5){ alert("请输入 1–5 之间的分数"); return; }
+  const bi=bankItemOf(p, it.name);
+  S.bs={name:name, idx:idx, v:(cur!=null?cur:3)};
+  const old=document.getElementById("bs-mask"); if(old) old.remove();
+  const m=document.createElement("div"); m.id="bs-mask";
+  m.style.cssText="position:fixed;inset:0;z-index:9999;background:rgba(4,12,20,.84);display:flex;align-items:flex-start;justify-content:center;padding:40px 20px;overflow:auto";
+  const vals=[1,1.5,2,2.5,3,3.5,4,4.5,5];
+  m.innerHTML=`<div style="background:#0b1926;border:1px solid rgba(0,212,255,.28);border-radius:14px;max-width:720px;width:100%;padding:22px 24px;box-shadow:0 18px 50px rgba(0,0,0,.6)">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+      <div>
+        <div style="font-size:15.5px;font-weight:700;color:#E8F4FA">修改「${esc(it.name)}」的直属上级（N+1）评分</div>
+        <div style="font-size:12px;color:#5f7c92;margin-top:6px">${esc(name)} · ${esc(pRole(p)||"")}${bi&&bi.domain?" · "+esc(bi.domain):""}</div>
+      </div>
+      <div style="font-size:11px;color:#8aa7bb;border:1px solid rgba(255,255,255,.1);border-radius:20px;padding:4px 10px;white-space:nowrap">当前 ${cur!=null?cur.toFixed(1):"无上级评"} 分</div>
+    </div>
+    <div style="margin-top:16px;background:rgba(0,212,255,.05);border:1px solid rgba(0,212,255,.14);border-radius:10px;padding:12px 14px">
+      <div style="font-size:11px;color:#00D4FF;letter-spacing:.5px;margin-bottom:6px">能力项定义</div>
+      <div style="font-size:13px;color:#cfe4f2;line-height:1.8">${bi&&bi.q?esc(bi.q):"该能力项未配置文字定义，请参考测评问卷原文评分。"}</div>
+    </div>
+    <div style="margin-top:16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <span style="font-size:12px;color:#8aa7bb">给分</span>
+      ${vals.map(v=>`<button class="bsv" data-v="${v}" onclick="bsPick(${v})" style="min-width:46px;padding:7px 0;border-radius:8px;border:1px solid rgba(255,255,255,.14);background:#0d1c26;color:#cfe4f2;font-size:12.5px;cursor:pointer">${v.toFixed(1)}</button>`).join("")}
+    </div>
+    <div id="bs-desc" style="margin-top:12px"></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:20px;gap:12px">
+      <div style="font-size:11px;color:#5f7c92;line-height:1.7">只改这一项原始分，综合分按口径自动重算。</div>
+      <div style="display:flex;gap:10px">
+        <button class="btn ghost" style="width:auto;padding:8px 16px;font-size:12.5px" onclick="document.getElementById('bs-mask').remove()">取消</button>
+        <button class="btn" style="width:auto;padding:8px 18px;font-size:12.5px" onclick="bsSave()">确定</button>
+      </div>
+    </div>
+  </div>`;
+  m.onclick=e=>{ if(e.target===m) m.remove(); };
+  document.body.appendChild(m);
+  bsPick(cur!=null?cur:3);
+}
+function bsPick(v){
+  S.bs.v=v;
+  document.querySelectorAll(".bsv").forEach(b=>{
+    const on=Math.abs(parseFloat(b.dataset.v)-v)<0.01;
+    b.style.background=on?"#00D4FF":"#0d1c26";
+    b.style.color=on?"#04141f":"#cfe4f2";
+    b.style.fontWeight=on?"700":"400";
+  });
+  const box=document.getElementById("bs-desc"); if(!box) return;
+  const p=ppl(S.bs.name), it=p&&p.items?p.items[S.bs.idx]:null;
+  const bi=it?bankItemOf(p,it.name):null;
+  const html=bsLevelText(bi, v);
+  box.innerHTML=html
+    ? '<div style="font-size:11px;color:#8aa7bb;margin-bottom:6px">该分数对应的行为表现</div>'+html
+    : '<div style="font-size:11.5px;color:#5f7c92">该项目未配置行为描述，按问卷原文口径给分。</div>';
+}
+function bsSave(){
+  const c=S.bs; if(!c) return;
+  const num=Math.round(c.v*2)/2;
+  const mm=document.getElementById("bs-mask"); if(mm) mm.remove();
+  bsetApply(encodeURIComponent(c.name), c.idx, num);
+}
+function bsetApply(n, idx, num){
+  const name=decodeURIComponent(n), p=ppl(name), it=p.items[idx];
+  const cur=(it.__ob!=null?it.__ob:it.B);
   const m=peerAll(); (m[name]=m[name]||{})[it.name]={B:num,o:cur}; peerSave(m);
   it.__ob=cur; it.B=num;
   const vs=[it.S,it.B,it.P].filter(x=>x!=null); it.score=+(vs.reduce((a,b)=>a+b,0)/vs.length).toFixed(2);
@@ -1626,6 +1720,24 @@ function undoBScore(n,item){
   recalcPerson(p); S.page="detail"; render();
 }
 
+const PL_ROLES=["结构PL","嵌入式PL","硬件PL","测试PL"];
+const ENG_ROLES=["结构工程师","硬件工程师","嵌入式软件工程师","测试工程师","系统工程师","项目经理","PQA","产品经理","供应代表","采购代表","制造代表","服务代表","其他"];
+const PL2ENG={"结构PL":"结构工程师","硬件PL":"硬件工程师","嵌入式PL":"嵌入式软件工程师","测试PL":"测试工程师"};
+const ENG2PL={"结构工程师":"结构PL","硬件工程师":"硬件PL","嵌入式软件工程师":"嵌入式PL","测试工程师":"测试PL"};
+function plRoleList(isPL){ return isPL?PL_ROLES:ENG_ROLES; }
+function plSyncRole(){
+  const isPL=document.getElementById("pl-ispl").value==="1";
+  const sel=document.getElementById("pl-role"); if(!sel) return;
+  const cur=sel.value, list=plRoleList(isPL);
+  let tgt=cur;
+  if(list.indexOf(cur)<0){
+    tgt = isPL ? (ENG2PL[cur]||PL_ROLES[0]) : (PL2ENG[cur]||"其他");
+    if(list.indexOf(tgt)<0) tgt=list[0];
+  }
+  sel.innerHTML=list.map(r=>`<option value="${esc(r)}"${r===tgt?" selected":""}>${esc(r)}</option>`).join("");
+  const tip=document.getElementById("pl-tip");
+  if(tip) tip.innerHTML = isPL ? "PL 身份纳入应评名册，可参加 PL 角色测评。" : "工程师身份不再进入应评名册，此前的测评记录保留在个人档案中。";
+}
 function plEdit(n0){
   const name=decodeURIComponent(n0);
   const p=ppl(name)||(DATA.roster||[]).find(x=>x.n===name)||{};
@@ -1638,13 +1750,14 @@ function plEdit(n0){
     <div style="font-size:15px;font-weight:700;color:#E8F4FA">调整 <span style="color:#00D4FF">${esc(name)}</span> 的角色与产品线</div>
     <div style="font-size:12px;color:#5f7c92;margin:8px 0 18px;line-height:1.85">保存后立即在全站界面生效，并写入多维表格「员工」表的角色、产品线、是否参评三列；之后的取数以表格为准。</div>
     <div class="tiny" style="color:#8aa7bb;margin-bottom:6px">是否为 PL</div>
-    <select id="pl-ispl" style="${sel};margin-bottom:14px">
+    <select id="pl-ispl" style="${sel};margin-bottom:6px" onchange="plSyncRole()">
       <option value="1"${isPL0?" selected":""}>是，PL（纳入应评名册）</option>
       <option value="0"${isPL0?"":" selected"}>否，工程师（移出应评名册）</option>
     </select>
+    <div class="tiny" id="pl-tip" style="color:#5f7c92;margin:0 0 14px;line-height:1.7">${isPL0?"PL 身份纳入应评名册，可参加 PL 角色测评。":"工程师身份不再进入应评名册，此前的测评记录保留在个人档案中。"}</div>
     <div class="tiny" style="color:#8aa7bb;margin-bottom:6px">角色</div>
     <select id="pl-role" style="${sel};margin-bottom:14px">
-      ${ALL_ROLES.map(r=>`<option value="${esc(r)}"${r===role0?" selected":""}>${esc(r)}</option>`).join("")}
+      ${plRoleList(isPL0).map(r=>`<option value="${esc(r)}"${r===(isPL0?role0:(PL2ENG[role0]||role0))?" selected":""}>${esc(r)}</option>`).join("")}
     </select>
     <div class="tiny" style="color:#8aa7bb;margin-bottom:6px">服务产品线</div>
     <select id="pl-line" style="${sel}" onchange="document.getElementById('pl-line-new').style.display=this.value==='__new'?'block':'none'">
@@ -1667,7 +1780,8 @@ function plSubmit(n){
   const role=document.getElementById("pl-role").value;
   let line=document.getElementById("pl-line").value;
   if(line==="__new") line=(document.getElementById("pl-line-new").value||"").trim();
-  if(!isPL && /PL$/.test(role)){ toast("非 PL 身份请选择工程师类角色，或把角色改为非 PL"); return; }
+  if(!isPL && /PL$/.test(role)) role=PL2ENG[role]||"其他";
+  if(isPL && ENG2PL[role]) role=ENG2PL[role];
   const o=plAll();
   o[name]={role:role, line:line, isPL:isPL, at:Date.now(), by:(S.me||(S.role==="hr"?"HR":S.dept)||"")};
   plSave(o); applyPl();
@@ -1713,6 +1827,8 @@ function render(){
   else if(S.page==="weights") b=weightsHTML();
   else if(S.page==="analysis") b=analysisHTML();
   else if(S.page==="hranalysis") b=hrAnalysisHTML();
+  else if(S.page==="talent") b=talentHTML();
+  else if(S.page==="lineview") b=lineViewHTML();
   else if(S.page==="mgrteam") b=mgrHTML();
   else if(S.page==="mgracct") b=mgrAcctHTML();
   v.innerHTML=(S.page==="quiz"?"":entryHTML())+drillBar(S.page)+b;
@@ -3940,7 +4056,7 @@ function analysisHTML(){
   const deptBody=anaTable(
     [["部门"],["在册",1],["已测",1],["完成度",1],["均分",1],["达标率",1],["卓越+",1],["待发展",1],["最需提升（覆盖人数）"]],
     deptList.map(o=>{
-      const w=anaWeakTop(o.arr,1)[0];
+      const w=tWeak(o.arr,1)[0];
       return ['<b>'+esc(o.d)+'</b>', o.alive||"—", o.s.n, (o.alive?(o.s.n/o.alive*100).toFixed(0):100)+"%",
         anaChip(o.s.avg), (o.s.rate3*100).toFixed(0)+"%", o.s.top, o.s.bad,
         w?esc(w.name)+' <span class="tiny">'+w.n+'/'+o.s.n+'</span>':"—"];
@@ -4011,6 +4127,148 @@ function analysisHTML(){
     anaCard("⑥ 自评与他评的认知偏差","差值 = 自评分 − 他评均分；用于识别自我认知偏差较大的人群",biasBody);
 }
 
+/* ---------- 人才盘点：产品线 × 角色 × 就绪度 ---------- */
+const READY_BANDS=[
+  {k:0,n:"Ready Now",c:"#3DDC97",d:"综合分 ≥4.0，可立即接任"},
+  {k:1,n:"One job away",c:"#00D4FF",d:"3.5–4.0，一步历练即可接任"},
+  {k:2,n:"Two job away",c:"#FFC857",d:"3.0–3.5，需两段历练"},
+  {k:3,n:"待发展",c:"#FF6B6B",d:"低于 3.0 或未测评，暂不作为后备"}
+];
+function tWeak(arr, topN){
+  const m=new Map();
+  arr.forEach(p=>(p.weak||[]).forEach(w=>{ if(!w||!w.name) return;
+    const o=m.get(w.name)||{name:w.name,n:0,sc:0}; o.n++; o.sc+=(w.score||0); m.set(w.name,o); }));
+  return [...m.values()].map(o=>({name:o.name,n:o.n,avg:o.sc/o.n,cover:o.n/(arr.length||1)}))
+    .sort((x,y)=>(y.n-x.n)||(x.avg-y.avg)).slice(0,topN||99);
+}
+function tStat(arr){
+  const vs=arr.map(x=>x.score).filter(v=>v!=null&&isFinite(v)).sort((a,b)=>a-b);
+  const n=vs.length;
+  const avg=n?vs.reduce((a,b)=>a+b,0)/n:0;
+  const med=n?(n%2?vs[(n-1)/2]:(vs[n/2-1]+vs[n/2])/2):0;
+  const rate3=n?vs.filter(v=>v>=3).length/n:0;
+  return {n:n, avg:avg, med:med, rate3:rate3, top:vs.filter(v=>v>=4).length, bad:vs.filter(v=>v<3).length};
+}
+function readyBandOf(p){ const sc=(p&&p.score!=null)?p.score:null; if(sc==null) return 3; if(sc>=4) return 0; if(sc>=3.5) return 1; if(sc>=3) return 2; return 3; }
+function talentDept(){ return S.role==="hr" ? (S.talentDept||S.dept||"") : (S.dept||""); }
+function talentScope(){
+  const d=talentDept();
+  if(!d) return (DATA.people||[]).slice();
+  if(d.indexOf("@G:")===0) return (DATA.people||[]).filter(p=>p.l2===d.slice(3));
+  const set=deptMemberNames(d);
+  return (DATA.people||[]).filter(p=>set.has(p.name)||p.dept===d);
+}
+function talentOpen(n){ S.sel=decodeURIComponent(n); S.page="detail"; render(); }
+function talentBackup(n0, role0, line0){
+  const name=decodeURIComponent(n0), role=decodeURIComponent(role0), line=decodeURIComponent(line0);
+  const p=ppl(name)||{}; const d=talentDept()||p.dept||"";
+  const holders=(DATA.people||[]).filter(x=>pRole(x)===role && (pLine(x)||"")===line);
+  const holder=(holders.filter(x=>x.name!==name)[0]||{}).name;
+  const job=holder|| (role+"（"+line+"）");
+  const m=poolAll(); m[d]=m[d]||{};
+  m[d][job]=m[d][job]||{role:role, backups:[]};
+  const j=m[d][job]; j.backups=j.backups||[];
+  if(j.backups.some(x=>x.name===name)) return toast(name+" 已在该岗位后备池中");
+  const w=((p.weak||[])[0]||{}).name;
+  const plan=[{t:"补齐「"+(w||role+"关键能力")+"」专项训练，完成一次实战应用", due:"", st:0},
+    {t:"跟随在岗"+role+"参与一个完整项目周期", due:"", st:0},
+    {t:"由直属上级做一次角色就绪度复盘", due:"", st:0}];
+  j.backups.push({id:Date.now(), name:name, emp:p.emp||"", plan:plan});
+  poolSave(m); render();
+  toast("已为 "+name+" 建立 "+role+" 潜能考察计划（3 项）");
+}
+function talentHTML(){
+  const d=talentDept();
+  const pool=talentScope();
+  const head='<h1>人才盘点 · 产品线 × 角色</h1><div class="sub">'+esc(d?deptTitle(d):"全公司")+' · 已测评 '+pool.length+' 人 · 就绪度按综合分分层，可对任一人生成潜能考察计划</div>';
+  if(!pool.length) return head+'<div class="card" style="padding:20px;margin-top:14px"><div class="tiny">该范围内暂无可盘点人员。</div></div>';
+
+  const byLine=new Map();
+  pool.forEach(p=>{ const l=pLine(p)||"未指定产品线"; if(!byLine.has(l)) byLine.set(l,[]); byLine.get(l).push(p); });
+  const lineArr=[...byLine.entries()].map(kv=>({l:kv[0],arr:kv[1],s:tStat(kv[1])})).sort((a,b)=>b.arr.length-a.arr.length);
+
+  const kpi=(k,v,c)=>'<div class="tkpi"><div class="tkv" style="color:'+(c||"#E8F4FA")+'">'+v+'</div><div class="tkk">'+k+'</div></div>';
+  const tot=tStat(pool); let cnt=[0,0,0,0]; pool.forEach(p=>cnt[readyBandOf(p)]++);
+  const kpis='<div style="display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 4px">'+
+    kpi("已测 / 在册", pool.filter(p=>p.score!=null).length+" / "+pool.length, "#00D4FF")+
+    kpi("产品线",lineArr.length)+kpi("团队均分",tot.avg.toFixed(2),"#00D4FF")+
+    READY_BANDS.map(b=>kpi(b.n,cnt[b.k],b.c)).join("")+'</div>';
+
+  const bandsLegend='<div style="display:flex;gap:16px;flex-wrap:wrap;margin:10px 0 4px">'+READY_BANDS.map(b=>'<span style="font-size:11px;color:'+b.c+'">● '+b.n+' <span style="color:#5f7c92">'+b.d+'</span></span>').join("")+'</div>';
+
+  const lineCards=lineArr.map(o=>{
+    const roles=new Map();
+    o.arr.forEach(p=>{ const r=pRole(p)||"未指定角色"; if(!roles.has(r)) roles.set(r,[]); roles.get(r).push(p); });
+    const roleArr=[...roles.entries()].map(kv=>({r:kv[0],arr:kv[1],s:tStat(kv[1])})).sort((a,b)=>b.arr.length-a.arr.length);
+    const blocks=roleArr.map(ro=>{
+      const rows=READY_BANDS.map(b=>{
+        const list=ro.arr.filter(p=>readyBandOf(p)===b.k);
+        if(!list.length) return "";
+        return '<div class="trow"><span class="tlbl" style="color:'+b.c+'">'+b.n+' '+list.length+'</span><span class="tchips">'+
+          list.sort((x,y)=>(y.score||0)-(x.score||0)).map(p=>
+            '<span class="tchip">'+esc(p.name)+' <i>'+((p.score!=null)?p.score.toFixed(2):"—")+'</i>'+
+            '<a onclick="talentOpen(\''+enc(p.name)+'\')">档案</a>'+
+            '<a class="bk-go" onclick="talentBackup(\''+enc(p.name)+'\',\''+enc(ro.r)+'\',\''+enc(o.l)+'\')">定考察</a></span>'
+          ).join("")+'</span></div>';
+      }).join("");
+      return '<div class="tblock"><div class="thd"><b>'+esc(ro.r)+'</b><span>'+ro.arr.length+' 人 · 均分 '+ro.s.avg.toFixed(2)+' · 达标 '+(ro.s.rate3*100).toFixed(0)+'%</span></div>'+rows+'</div>';
+    }).join("");
+    return '<div class="card" style="margin-top:14px"><div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px">'+
+      '<div style="font-size:14px;font-weight:700;color:#E8F4FA">'+esc(o.l)+'</div>'+
+      '<div class="tiny">'+o.arr.length+' 人 · 均分 '+o.s.avg.toFixed(2)+' · 3 分达标 '+(o.s.rate3*100).toFixed(0)+'%</div></div>'+
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:12px">'+blocks+'</div></div>';
+  }).join("");
+
+  return head+kpis+bandsLegend+lineCards+
+    '<div class="tiny" style="margin-top:12px">就绪度仅按综合分分层，是盘点起点；「定考察」会把该人写入对应岗位后备池并生成 3 项默认考察项，可到后备池细化。</div>';
+}
+/* ---------- 产品线分析（项目经理 / PDT Leader） ---------- */
+function isLineViewer(p){ return /项目经理|PDT\s*Leader|PDTLeader|产品线总经理/i.test((pRole(p)||"")+(p&&p.post?p.post:"")); }
+function lineViewHTML(){
+  const me=ppl(S.me)||{};
+  const line=pLine(me)||"";
+  const all=(DATA.people||[]).filter(p=>(pLine(p)||"")===line);
+  const head='<h1>产品线分析 · '+esc(line||"未指定产品线")+'</h1><div class="sub">'+esc(pRole(me)||"")+'视角 · 覆盖 '+all.length+' 人 · 数据截至 '+DATA.date+'</div>';
+  if(!line) return head+'<div class="card" style="padding:20px;margin-top:14px"><div class="tiny">你的档案还没有关联产品线，请联系 HR 在产品线字段中补充。</div></div>';
+  if(!all.length) return head+'<div class="card" style="padding:20px;margin-top:14px"><div class="tiny">该产品线下暂无测评人员。</div></div>';
+
+  const st=tStat(all);
+  const kpi=(k,v,c)=>'<div class="tkpi"><div class="tkv" style="color:'+(c||"#E8F4FA")+'">'+v+'</div><div class="tkk">'+k+'</div></div>';
+  const kpis='<div style="display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 4px">'+
+    kpi("产品线人数",all.length)+kpi("已测评",st.n,"#00D4FF")+kpi("均分",st.avg.toFixed(2),"#00D4FF")+
+    kpi("3 分达标",(st.rate3*100).toFixed(0)+"%","#3DDC97")+kpi("卓越+",st.top,"#3DDC97")+kpi("待发展",st.bad,"#FF6B6B")+'</div>';
+
+  const roles=new Map();
+  all.forEach(p=>{ const r=pRole(p)||"未指定角色"; if(!roles.has(r)) roles.set(r,[]); roles.get(r).push(p); });
+  const roleArr=[...roles.entries()].map(kv=>({r:kv[0],arr:kv[1],s:tStat(kv[1])})).sort((a,b)=>b.arr.length-a.arr.length);
+
+  const roleRows=roleArr.map(o=>{
+    const peer=(DATA.people||[]).filter(p=>pRole(p)===o.r);
+    const ps=tStat(peer);
+    const diff=o.s.avg-ps.avg;
+    const dc=diff>=0.15?"#3DDC97":diff<=-0.15?"#FF6B6B":"#8aa7bb";
+    return ['<b>'+esc(o.r)+'</b>', o.arr.length, anaChip(o.s.avg), o.s.med.toFixed(2), (o.s.rate3*100).toFixed(0)+"%",
+      '<span style="color:'+dc+'">'+(diff>=0?"+":"")+diff.toFixed(2)+'</span>',
+      '<span class="tiny">'+esc(((tWeak(o.arr,1)[0]||{}).name)||"—")+'</span>'];
+  });
+  const roleTable=anaTable([["角色"],["人数",1],["均分",1],["中位数",1],["达标率",1],["对比公司同角色",1],["最需提升"]],roleRows);
+
+  const memRows=all.slice().sort((a,b)=>(b.score||0)-(a.score||0)).map(p=>[
+    '<a onclick="talentOpen(\''+enc(p.name)+'\')" style="color:#00D4FF;cursor:pointer">'+esc(p.name)+'</a>',
+    esc(pRole(p)||"")+' <span class="tiny">'+esc(p.dept||"")+'</span>',
+    anaChip(p.score), esc(p.grade||"")+' <span class="tiny">'+esc(p.weak&&p.weak[0]?p.weak[0].name:"")+'</span>'
+  ]);
+  const memTable=anaTable([["姓名"],["角色 / 部门"],["综合分",1],["等级 / 最需提升"]],memRows);
+
+  const weak=tWeak(all,6);
+  const weakBars=weak.length?weak.map(w=>'<div style="margin-top:9px"><div style="display:flex;justify-content:space-between;font-size:12px"><span>'+esc(w.name)+'</span><span class="tiny">'+w.n+' 人 · 均 '+w.avg.toFixed(2)+'</span></div>'+
+    '<div style="height:5px;background:rgba(255,255,255,.06);border-radius:3px;margin-top:5px"><i style="display:block;height:100%;width:'+Math.round(w.cover*100)+'%;background:#FFC857;border-radius:3px"></i></div></div>').join(""):'<div class="tiny">暂无短板数据</div>';
+
+  return head+kpis+
+    anaCard("各角色能力水位","与全公司同角色均分对比，正值为高于公司平均",roleTable)+
+    anaCard("本产品线共性问题","按角色被列为短板的频次排序，用于定培养主题",weakBars)+
+    anaCard("人员清单","按综合分排序，点姓名进个人档案",memTable);
+}
 /* ---------- HR 全景数据分析 ---------- */
 function hrAnalysisHTML(){
   const a=anaArr("");
@@ -4044,7 +4302,7 @@ function hrAnalysisHTML(){
   const pduBody=anaTable(
     [["组织单元"],["在册",1],["已测",1],["完成度",1],["均分",1],["中位数",1],["达标率",1],["卓越+",1],["待发展",1],["最需提升（覆盖人数）"]],
     pduMain.map(o=>{
-      const w=anaWeakTop(o.arr,1)[0];
+      const w=tWeak(o.arr,1)[0];
       return ['<b>'+esc(o.k)+'</b>', o.alive||"—", o.s.n, (o.alive?(o.s.n/o.alive*100).toFixed(0):100)+"%",
         anaChip(o.s.avg), o.s.med.toFixed(2), (o.s.rate3*100).toFixed(0)+"%", o.s.top, o.s.bad,
         w?esc(w.name)+' <span class="tiny">'+w.n+'/'+o.s.n+'</span>':"—"];
@@ -4057,7 +4315,7 @@ function hrAnalysisHTML(){
   const roleBody=anaTable(
     [["角色"],["人数",1],["均分",1],["中位数",1],["分布"],["达标率",1],["卓越+",1],["待发展",1],["最需提升"]],
     roleList.map(o=>{
-      const w=anaWeakTop(o.arr,1)[0];
+      const w=tWeak(o.arr,1)[0];
       return ['<b>'+esc(o.r)+'</b>', o.s.n, anaChip(o.s.avg), o.s.med.toFixed(2),
         anaBar(o.s.b,o.s.n), (o.s.rate3*100).toFixed(0)+"%", o.s.top, o.s.bad,
         w?esc(w.name):"—"];
