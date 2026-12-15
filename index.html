@@ -748,7 +748,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-15 11:05">v7.31</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-15 11:20">v7.32</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -4526,17 +4526,28 @@ function talentHTML(){
   const lineCards=lineArr.map(o=>{
     const roles=new Map();
     o.arr.forEach(p=>{ const r=pRole(p)||"未指定角色"; if(!isKeyRole(r)) return; if(!roles.has(r)) roles.set(r,[]); roles.get(r).push(p); });
-    const roleArr=[...roles.entries()].map(kv=>({r:kv[0],arr:kv[1],s:tStat(kv[1]),pend:[]}));
-    /* 员工表里服务这条产品线的关键角色（还没测评的）也补成角色栏，保证「测试PL」这类角色不缺位 */
+    const roleArr=[...roles.entries()].map(kv=>({r:kv[0],arr:kv[1],s:tStat(kv[1]),pend:[],cross:0}));
+    /* 员工表里服务这条产品线的 PL：有成绩的按真实分数纳入角色卡，没成绩的挂到「未测评」行 */
     const inScope=new Set(pool.map(p=>p.name));
+    const pAll=new Map(); (DATA.people||[]).forEach(x=>{ if(x&&x.name) pAll.set(x.name,x); });
+    const inPoolRoles=new Set(o.arr.map(p=>pRole(p)||""));
     if(o.arr.length>=2) (DATA.rolebook||[]).forEach(x=>{
       if(!x||!x.n||!x.role||!/PL$/.test(x.role)) return;
       if((x.line||"")!==o.l) return;
       if(inScope.has(x.n)) return;
+      /* 该产品线在这条角色上已有人在册，就不再拉跨部门的人进来补充 */
+      if(inPoolRoles.has(x.role)) return;
+      const rp=pAll.get(x.n)||null;
+      const scored=!!(rp && rp.score!=null);
       let hit=roleArr.find(z=>z.r===x.role);
-      if(!hit){ hit={r:x.role,arr:[],s:tStat([]),pend:[]}; roleArr.push(hit); }
-      if(!hit.pend.some(y=>y.n===x.n)) hit.pend.push({n:x.n,dept:x.dept||"",emp:x.emp||""});
+      if(!hit){ hit={r:x.role,arr:[],s:tStat([]),pend:[],cross:0}; roleArr.push(hit); }
+      if(scored){
+        if(!hit.arr.some(y=>y.name===x.n)){ hit.arr.push(rp); hit.cross++; inScope.add(x.n); }
+      }else if(!hit.pend.some(y=>y.n===x.n)){
+        hit.pend.push({n:x.n,dept:x.dept||"",emp:x.emp||""});
+      }
     });
+    roleArr.forEach(z=>{ z.s=tStat(z.arr); });
     roleArr.sort((a,b)=>(b.arr.length+b.pend.length)-(a.arr.length+a.pend.length));
     const blocks=roleArr.map(ro=>{
       const slotM=tSlotMap();
@@ -4565,7 +4576,8 @@ function talentHTML(){
         '</span></div>':'';
       const headN=(ro.arr.length+((ro.pend&&ro.pend.length)||0));
       return '<div class="tblock">'+
-        '<div class="thd"><b>'+esc(ro.r)+'</b><span>'+headN+' 人'+(ro.s.n?' · 均分 '+ro.s.avg.toFixed(2)+' · 达标 '+(ro.s.rate3*100).toFixed(0)+'%':' <em style="font-style:normal;color:#5f7c92">· 尚无测评成绩</em>')+'</span></div>'+
+        '<div class="thd"><b>'+esc(ro.r)+'</b><span>'+headN+' 人'+(ro.s.n?' · 均分 '+ro.s.avg.toFixed(2)+' · 达标 '+(ro.s.rate3*100).toFixed(0)+'%':' <em style="font-style:normal;color:#5f7c92">· 尚无测评成绩</em>')+
+          (ro.cross?' <em style="font-style:normal;color:#00D4FF">· 含 '+ro.cross+' 名跨部门</em>':'')+'</span></div>'+
         '<div class="tcur">当前在岗：<b>'+esc(holder.name||"—")+'</b> <span style="color:'+hs.c+'">'+(holder.score!=null?holder.score.toFixed(2):"—")+' '+hs.l+'</span>'+
           '<a class="addp" onclick="talentAdd(\''+enc(o.l)+'\',\''+enc(ro.r)+'\',-1)">+ 加人</a></div>'+
         rows+pendRow+'</div>';
