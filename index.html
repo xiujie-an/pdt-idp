@@ -748,7 +748,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-15 13:10">v7.37</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-15 13:40">v7.38</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -4719,14 +4719,16 @@ function hrAnalysisHTML(){
 
   const roles=new Map();
   a.forEach(x=>{ if(!roles.has(x.role)) roles.set(x.role,[]); roles.get(x.role).push(x); });
-  const roleList=[...roles.entries()].map(kv=>({r:kv[0],arr:kv[1],s:anaStat(kv[1])})).sort((x,y)=>y.s.avg-x.s.avg);
+  const roleList=[...roles.entries()].map(kv=>({r:kv[0],arr:kv[1],s:anaStat(kv[1])}))
+    .filter(o=>!/工程师$/.test(o.r)).sort((x,y)=>y.s.avg-x.s.avg);
   const roleBody=anaTable(
-    [["角色"],["人数",1],["均分",1],["中位数",1],["分布"],["达标率",1],["卓越+",1],["待发展",1],["最需提升"]],
+    [["角色"],["人数",1],["均分",1],["中位数",1],["分布"],["达标率",1],["卓越+",1],["待发展",1],["待发展占比",1]],
     roleList.map(o=>{
-      const w=tWeak(o.arr,1)[0];
+      const badR=o.s.n?o.s.bad/o.s.n:0;
+      const bc=badR>=.4?"#FF6B6B":(badR>=.25?"#FFC857":"#3DDC97");
       return ['<b>'+esc(o.r)+'</b>', o.s.n, anaChip(o.s.avg), o.s.med.toFixed(2),
         anaBar(o.s.b,o.s.n), (o.s.rate3*100).toFixed(0)+"%", o.s.top, o.s.bad,
-        w?esc(w.name):"—"];
+        '<b style="color:'+bc+'">'+(badR*100).toFixed(0)+'%</b>'];
     })
   );
 
@@ -4771,7 +4773,7 @@ function hrAnalysisHTML(){
 
   return head+kpi+
     anaCard("① 各组织单元横向对比","完成度 = 已测评 ÷ 在册，反映推进节奏；均分与达标率反映能力水位。已测评不足 2 人的单元未列入",pduBody)+
-    anaCard("② 各角色分数分布","全公司口径，看哪些角色整体偏弱",roleBody)+
+    anaCard("② 各角色分数分布","全公司口径，仅关键角色（工程师、各类代表不计入），按均分从高到低；待发展占比 = 低于 3 分人数 / 该角色已测人数",roleBody)+
     anaCard("③ 全公司短板 TOP10","按被列为短板的人次排序，越靠前越是共性问题",weakBody)+
     anaCard("④ 部门水位排名","高低各 8 个部门，用于汇报时点出差距",rankBody)+
     anaCard("⑤ 测评推进情况","各 PDU 已测评 / 在册，识别进度落后的单位",progBody)+
