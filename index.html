@@ -748,7 +748,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-15 12:10">v7.35</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-15 12:30">v7.36</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -4678,7 +4678,7 @@ function hrAnalysisHTML(){
     if(k==="未匹配"||!k) k="其他";
     if(!pdu.has(k)) pdu.set(k,[]); pdu.get(k).push(x); });
   const pduList=[...pdu.entries()].map(kv=>({k:kv[0],arr:kv[1],s:anaStat(kv[1]),alive:anaAliveOf(kv[1])}))
-    .sort((x,y)=>y.s.n-x.s.n);
+    .sort((x,y)=>y.s.avg-x.s.avg);
   const aliveAll=(DATA.roster||[]).length||pduList.reduce((u,x)=>u+(x.alive||0),0);
 
   const depts=new Map();
@@ -4686,11 +4686,16 @@ function hrAnalysisHTML(){
   const deptList=[...depts.entries()].map(kv=>({d:kv[0],arr:kv[1],s:anaStat(kv[1])})).sort((x,y)=>y.s.avg-x.s.avg);
 
   const head='<h1>数据分析 · HR 全景</h1><div class="sub">已测评 '+st.n+' 人 / 全公司在职 '+aliveAll+' 人 · 覆盖 '+pduList.length+' 个组织单元 · '+deptList.length+' 个部门 · 数据截至 '+DATA.date+' · 每块可单独截图上 PPT</div>';
+  /* 关键角色达标率：各类 PL + 项目经理 + PQA + 产品经理，工程师与代表不计入 */
+  const KEY_HR=/PL$|项目经理|PQA|产品经理/;
+  const keyArr=a.filter(x=>KEY_HR.test(x.role||""));
+  const kst=anaStat(keyArr);
   const kpi=anaKpi([
     {k:"测评覆盖（占全员）",v:(aliveAll?(st.n/aliveAll*100).toFixed(1):0)+"%"},
     {k:"已测评人数",v:st.n,c:"#00D4FF"},
     {k:"全公司均分",v:st.avg.toFixed(2),c:"#00D4FF"},
     {k:"3 分线达标率",v:(st.rate3*100).toFixed(0)+"%",c:"#3DDC97"},
+    {k:"关键角色达标率（"+kst.n+" 人）",v:(kst.rate3*100).toFixed(0)+"%",c:"#3DDC97"},
     {k:"4 分线达标率",v:(st.rate4*100).toFixed(0)+"%"},
     {k:"卓越 + 优秀",v:st.top,c:"#3DDC97"},
     {k:"待发展",v:st.bad,c:"#FF6B6B"}
@@ -4709,7 +4714,7 @@ function hrAnalysisHTML(){
 
   const roles=new Map();
   a.forEach(x=>{ if(!roles.has(x.role)) roles.set(x.role,[]); roles.get(x.role).push(x); });
-  const roleList=[...roles.entries()].map(kv=>({r:kv[0],arr:kv[1],s:anaStat(kv[1])})).sort((x,y)=>y.s.n-x.s.n);
+  const roleList=[...roles.entries()].map(kv=>({r:kv[0],arr:kv[1],s:anaStat(kv[1])})).sort((x,y)=>y.s.avg-x.s.avg);
   const roleBody=anaTable(
     [["角色"],["人数",1],["均分",1],["中位数",1],["分布"],["达标率",1],["卓越+",1],["待发展",1],["最需提升"]],
     roleList.map(o=>{
