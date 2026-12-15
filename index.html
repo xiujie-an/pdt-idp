@@ -4707,7 +4707,7 @@ function tlRows(){
     if(!r.np1||!String(r.np1).trim()) r.np1=om[r.n]||((p&&(p.ratersDetail||[]).find(x=>x.k==="直属上级"||x.k==="上级")||{}).n||"");
     r.id=im[r.n]||idTag(r.role);
     if(r.id==="工程师"){ if(im[r.n]){ r.role="工程师"; r.quiz=""; } }
-    else { const pr=plOfRow(r); r.role=pr; r.quiz=(ROLE_QUIZ[pr]!==undefined?ROLE_QUIZ[pr]:pr); }
+    else { const pr=plOfRow(r); r.role=pr; r.quiz=(ROLE_QUIZ[pr]!==undefined?ROLE_QUIZ[pr]:pr); if(!im[r.n]) r.id=idTag(pr); }
   });
   /* 应评名册口径：所有在册 PL 都要出现（含本周期尚未安排测评的） */
   const have=new Set(rows.map(r=>r.n));
@@ -4748,7 +4748,11 @@ function tlRows(){
       have.add(rb.n);
     }catch(e){}
   });
-  return rows;
+  /* 同一人只保留一条：有成绩的优先，避免名册出现重复行 */
+  const _sorted=[...rows].sort((a,b)=>(b.p?1:0)-(a.p?1:0));
+  const _seen=new Set(), _out=[];
+  _sorted.forEach(r=>{ const k=String(r.n||"").trim(); if(!k||_seen.has(k)) return; _seen.add(k); _out.push(r); });
+  return _out;
 }
 /* ---------- 身份：PL / 工程师 ---------- */
 function idTag(role){ const v=(role||"").trim(); return /PL$/.test(v)? "PL" : "工程师"; }
@@ -4761,8 +4765,13 @@ function plGuess(dept,line){
   return "PL";
 }
 function plOfRow(r){
+  const o=plOf(r.n); if(o&&o.role) return o.role;   /* 页面手动调整优先 */
+  const p=ppl(r.n), base=String((p&&p.role)||"").trim();
+  if(base) return base;                             /* 其次是员工表里填的角色 */
+  const rb=(DATA.rolebook||[]).find(x=>x.n===r.n);
+  if(rb&&rb.role) return rb.role;
   const cur=(r.role||"").trim();
-  if(/PL$/.test(cur)&&cur!=="工程师") return cur;
+  if(cur&&cur!=="工程师") return cur;
   return plGuess(r.dept||r.d||"", r.line||"");
 }
 function tlTogglePL(n0){
