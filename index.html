@@ -748,7 +748,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-15 13:40">v7.38</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-15 14:05">v7.39</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -4689,18 +4689,17 @@ function hrAnalysisHTML(){
   /* 关键角色达标率：分母=角色档案在册的关键角色总数（含未测评），分子=其中综合分≥3 的人数
      口径：各类 PL + 项目经理 + PQA + 产品经理；工程师与各类代表不计入 */
   const KEY_HR=/PL$|项目经理|PQA|产品经理/;
-  const _ros=new Set((DATA.roster||[]).map(x=>x.e));
-  const _rbn=[...new Set((DATA.rolebook||[]).filter(x=>KEY_HR.test(String(x.role||x.short||""))&&(!_ros.size||_ros.has(x.emp))).map(x=>x.n))];
-  const _smap=new Map(a.map(x=>[x.n,x.s]));
-  const _ktested=_rbn.filter(n=>_smap.has(n));
-  const _kpass=_ktested.filter(n=>_smap.get(n)>=3).length;
-  const kst={n:_rbn.length,tested:_ktested.length,pass:_kpass,rate3:_rbn.length?_kpass/_rbn.length:0};
+  const _rm=new Map();
+  a.forEach(x=>{ const r=x.role||"其他"; if(!_rm.has(r)) _rm.set(r,[]); _rm.get(r).push(x); });
+  const _keyArr=[..._rm.entries()].filter(kv=>!/工程师$/.test(kv[0])).reduce((u,kv)=>u.concat(kv[1]),[]);
+  const kst={n:_keyArr.length,pass:_keyArr.filter(x=>x.s>=3).length,rate3:0};
+  kst.rate3=kst.n?kst.pass/kst.n:0;
   const kpi=anaKpi([
     {k:"测评覆盖（占全员）",v:(aliveAll?(st.n/aliveAll*100).toFixed(1):0)+"%"},
     {k:"已测评人数",v:st.n,c:"#00D4FF"},
     {k:"全公司均分",v:st.avg.toFixed(2),c:"#00D4FF"},
     {k:"3 分线达标率",v:(st.rate3*100).toFixed(0)+"%",c:"#3DDC97"},
-    {k:"关键角色达标率<br><span class='tiny'>"+kst.pass+" / "+kst.n+" · 已测"+kst.tested+"</span>",v:(kst.rate3*100).toFixed(0)+"%",c:"#3DDC97"},
+    {k:"关键角色达标率<br><span class='tiny'>"+kst.pass+" / "+kst.n+" 人</span>",v:(kst.rate3*100).toFixed(0)+"%",c:"#3DDC97"},
     {k:"4 分线达标率",v:(st.rate4*100).toFixed(0)+"%"},
     {k:"卓越 + 优秀",v:st.top,c:"#3DDC97"},
     {k:"待发展",v:st.bad,c:"#FF6B6B"}
