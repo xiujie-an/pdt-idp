@@ -748,7 +748,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-15 10:40">v7.30</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-15 11:05">v7.31</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -3810,6 +3810,12 @@ function zoneOf(p){
 }
 const ROLE_LAYER_RE=/PL$|项目经理|代表$/;
 function isRoleLayer(p){ const r=pRole(p)||""; return ROLE_LAYER_RE.test(r); }
+/* 盘点口径的关键角色：PL / 代表 / 项目经理 / 产品经理 / PQA / Leader；各类工程师一律不算 */
+function isKeyRole(r){
+  const v=String(r||"").trim(); if(!v) return false;
+  if(/工程师$/.test(v)) return false;
+  return /PL$|代表$|项目经理|产品经理|PQA|Leader/.test(v);
+}
 function zoneGroups(ms){
   const g={};
   ms.forEach(p=>{ const z=zoneOf(p); (g[z]=g[z]||[]).push(p); });
@@ -4443,7 +4449,40 @@ function talentScope(){
   const set=deptMemberNames(d);
   return (DATA.people||[]).filter(p=>set.has(p.name)||p.dept===d);
 }
+/* 盘点池 = 本范围在册人员 + 已被手动调入（改了角色/产品线）的跨部门 PL，未测评也纳入 */
+function talentPoolAll(){
+  const pool=talentScope().slice();
+  const has=new Set(pool.map(p=>p.name));
+  (DATA.rolebook||[]).forEach(x=>{
+    if(!x||!x.n||has.has(x.n)) return;
+    const o=plOf(x.n); if(!o||!o.role||!roleKnown(o.role)) return;
+    has.add(x.n);
+    pool.push({name:x.n, emp:x.emp||"", dept:x.dept||"", role:x.role||"", line:x.line||"", l2:"", score:null});
+  });
+  return pool;
+}
 function talentOpen(n){ S.sel=decodeURIComponent(n); S.page="detail"; render(); }
+/* 未测评的人（如员工表里的测试PL）：选一档直接调入 */
+function taSlotPick(n0, role0, line0){
+  const name=decodeURIComponent(n0), role=decodeURIComponent(role0), line=decodeURIComponent(line0||"");
+  const old=document.getElementById("ta-slot-mask"); if(old) old.remove();
+  const m=document.createElement("div"); m.id="ta-slot-mask";
+  m.style.cssText="position:fixed;inset:0;z-index:9999;background:rgba(4,12,20,.76);display:flex;align-items:center;justify-content:center;padding:20px";
+  m.innerHTML='<div style="background:#0d1c26;border:1px solid rgba(0,212,255,.28);border-radius:14px;max-width:430px;width:100%;padding:20px 22px">'+
+    '<div style="font-size:14px;font-weight:700;color:#E8F4FA">'+esc(name)+' 放到哪一档</div>'+
+    '<div class="tiny" style="margin:6px 0 14px">'+esc(role)+' · '+esc(line||"未指定产品线")+' · 此人还没有测评成绩，调入后会写回员工表角色与产品线</div>'+
+    TA_SLOTS.filter(x=>x.k>=0).map(x=>'<button class="btn ghost" style="width:100%;margin-bottom:8px;text-align:left;padding:9px 12px;display:block" onclick="taSlotApply(\''+enc(name)+'\',\''+enc(role)+'\',\''+enc(line)+'\','+x.k+')"><b style="color:'+x.c+'">'+x.n+'</b> <span class="tiny" style="color:#5f7c92;margin-left:6px">'+READY_BANDS[x.k].d+'</span></button>').join("")+
+    '<div style="text-align:right;margin-top:6px"><button class="btn ghost" style="width:auto;padding:6px 14px" onclick="document.getElementById(\'ta-slot-mask\').remove()">取消</button></div></div>';
+  m.onclick=function(e){ if(e.target===m) m.remove(); };
+  document.body.appendChild(m);
+}
+function taSlotApply(n0, role0, line0, slot){
+  const name=decodeURIComponent(n0), role=decodeURIComponent(role0), line=decodeURIComponent(line0||"");
+  const m=document.getElementById("ta-slot-mask"); if(m) m.remove();
+  talentSetRole(n0, role0, line0, true, slot);
+  const b=TA_SLOTS.filter(x=>x.k===Number(slot))[0]||{n:""};
+  toast(name+" 已调入「"+b.n+"」");
+}
 function talentBackup(n0, role0, line0){
   const name=decodeURIComponent(n0), role=decodeURIComponent(role0), line=decodeURIComponent(line0);
   const p=ppl(name)||{}; const d=talentDept()||p.dept||"";
@@ -4467,7 +4506,7 @@ function talentBackup(n0, role0, line0){
 }
 function talentHTML(){
   const d=talentDept();
-  const pool=talentScope();
+  const pool=talentPoolAll();
   const head='<h1>人才盘点 · 产品线 × 角色</h1><div class="sub">'+esc(d?deptTitle(d):"全公司")+' · 已测评 '+pool.length+' 人 · 就绪度按综合分分层，可对任一人生成潜能考察计划</div>';
   if(!pool.length) return head+'<div class="card" style="padding:20px;margin-top:14px"><div class="tiny">该范围内暂无可盘点人员。</div></div>';
 
@@ -4486,8 +4525,19 @@ function talentHTML(){
 
   const lineCards=lineArr.map(o=>{
     const roles=new Map();
-    o.arr.forEach(p=>{ const r=pRole(p)||"未指定角色"; if(!roles.has(r)) roles.set(r,[]); roles.get(r).push(p); });
-    const roleArr=[...roles.entries()].map(kv=>({r:kv[0],arr:kv[1],s:tStat(kv[1])})).sort((a,b)=>b.arr.length-a.arr.length);
+    o.arr.forEach(p=>{ const r=pRole(p)||"未指定角色"; if(!isKeyRole(r)) return; if(!roles.has(r)) roles.set(r,[]); roles.get(r).push(p); });
+    const roleArr=[...roles.entries()].map(kv=>({r:kv[0],arr:kv[1],s:tStat(kv[1]),pend:[]}));
+    /* 员工表里服务这条产品线的关键角色（还没测评的）也补成角色栏，保证「测试PL」这类角色不缺位 */
+    const inScope=new Set(pool.map(p=>p.name));
+    if(o.arr.length>=2) (DATA.rolebook||[]).forEach(x=>{
+      if(!x||!x.n||!x.role||!/PL$/.test(x.role)) return;
+      if((x.line||"")!==o.l) return;
+      if(inScope.has(x.n)) return;
+      let hit=roleArr.find(z=>z.r===x.role);
+      if(!hit){ hit={r:x.role,arr:[],s:tStat([]),pend:[]}; roleArr.push(hit); }
+      if(!hit.pend.some(y=>y.n===x.n)) hit.pend.push({n:x.n,dept:x.dept||"",emp:x.emp||""});
+    });
+    roleArr.sort((a,b)=>(b.arr.length+b.pend.length)-(a.arr.length+a.pend.length));
     const blocks=roleArr.map(ro=>{
       const slotM=tSlotMap();
       const fixed=ro.arr.filter(p=>tSlotOf(o.l,ro.r,p)===-1).sort((x,y)=>(y.score||0)-(x.score||0))[0];
@@ -4507,11 +4557,18 @@ function talentHTML(){
         return '<div class="trow"><span class="tlbl" style="color:'+b.c+'">'+b.n+' '+list.length+'</span><span class="tchips">'+body+'</span>'+
           '<a class="addp2" onclick="talentAdd(\''+enc(o.l)+'\',\''+enc(ro.r)+'\','+b.k+')">+ 加人</a></div>';
       }).join("");
+      const pendRow=(ro.pend&&ro.pend.length)?'<div class="trow"><span class="tlbl" style="color:#5f7c92">未测评 '+ro.pend.length+'</span><span class="tchips">'+
+        ro.pend.map(x=>'<span class="tchip" style="opacity:.92">'+esc(x.n)+' <i>—</i>'+
+          '<em style="color:#5f7c92;font-style:normal;font-size:10.5px">未测评</em>'+
+          (x.dept?'<span class="tiny" style="color:#5f7c92;margin-left:4px">'+esc(x.dept)+'</span>':'')+
+          '<a onclick="taSlotPick(\''+enc(x.n)+'\',\''+enc(ro.r)+'\',\''+enc(o.l)+'\')">调入</a></span>').join("")+
+        '</span></div>':'';
+      const headN=(ro.arr.length+((ro.pend&&ro.pend.length)||0));
       return '<div class="tblock">'+
-        '<div class="thd"><b>'+esc(ro.r)+'</b><span>'+ro.arr.length+' 人 · 均分 '+ro.s.avg.toFixed(2)+' · 达标 '+(ro.s.rate3*100).toFixed(0)+'%</span></div>'+
+        '<div class="thd"><b>'+esc(ro.r)+'</b><span>'+headN+' 人'+(ro.s.n?' · 均分 '+ro.s.avg.toFixed(2)+' · 达标 '+(ro.s.rate3*100).toFixed(0)+'%':' <em style="font-style:normal;color:#5f7c92">· 尚无测评成绩</em>')+'</span></div>'+
         '<div class="tcur">当前在岗：<b>'+esc(holder.name||"—")+'</b> <span style="color:'+hs.c+'">'+(holder.score!=null?holder.score.toFixed(2):"—")+' '+hs.l+'</span>'+
           '<a class="addp" onclick="talentAdd(\''+enc(o.l)+'\',\''+enc(ro.r)+'\',-1)">+ 加人</a></div>'+
-        rows+'</div>';
+        rows+pendRow+'</div>';
     }).join("");
     return '<div class="card" style="margin-top:14px"><div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px">'+
       '<div style="font-size:14px;font-weight:700;color:#E8F4FA">'+esc(o.l)+'</div>'+
@@ -4520,7 +4577,7 @@ function talentHTML(){
   }).join("");
 
   return head+kpis+bandsLegend+lineCards+
-    '<div class="tiny" style="margin-top:12px">就绪度仅按综合分分层，是盘点起点；「定考察」会把该人写入对应岗位后备池并生成 3 项默认考察项，可到后备池细化。</div>';
+    '<div class="tiny" style="margin-top:12px">角色卡只保留关键角色（各类 PL / 代表 / 项目经理），工程师不计入盘点；「测试PL」等员工表里在册但未测评的 PL 以「未测评」单独列出，可一键调入档位。就绪度仅按综合分分层，是盘点起点；「定考察」会把该人写入对应岗位后备池并生成 3 项默认考察项，可到后备池细化。</div>';
 }
 /* ---------- 产品线分析（项目经理 / PDT Leader） ---------- */
 function isLineViewer(p){ return /项目经理|PDT\s*Leader|PDTLeader|产品线总经理/i.test((pRole(p)||"")+(p&&p.post?p.post:"")); }
