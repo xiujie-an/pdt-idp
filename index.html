@@ -748,7 +748,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-15 18:58">v7.44</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-15 19:16">v7.45</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -3048,7 +3048,7 @@ function syncUrl(){
   try{ const v=localStorage.getItem("pdt_sync_url"); if(v) return v; }catch(e){}
   try{
     const h=location.hostname||"";
-    if((location.protocol==="http:"||location.protocol==="https:") && !/(^|\.)github\.io$/.test(h)) return location.origin;
+    if((location.protocol==="http:"||location.protocol==="https:") && !/(^|\.)github\.io$|\.doubao\.link$|\.feishu\.link$/.test(h)) return location.origin;
   }catch(e){}
   return "";
 }
@@ -5615,12 +5615,20 @@ pullLiveData(); pullLiveRoles(); pullLiveEvals();
       "border:1px solid rgba(255,255,255,.12);color:#8aa7bb;backdrop-filter:blur(6px);cursor:pointer;user-select:none";
     dot.title="点一下看同步诊断";
     dot.innerHTML='<i style="width:7px;height:7px;border-radius:50%;background:#5f7c92;display:inline-block"></i><span>连接中…</span>';
+    var STATIC=/\.doubao\.link$|\.feishu\.link$|(^|\.)github\.io$|^file$/.test(location.hostname)||location.protocol==="file:";
     var paint=function(){
       var i=dot.querySelector("i"), sp=dot.querySelector("span");
       if(live){ i.style.background="#3DDC97"; i.style.boxShadow="0 0 8px #3DDC97"; sp.textContent="实时同步"; dot.style.color="#3DDC97"; dot.title="服务端有变化会自动刷新"; }
+      else if(STATIC){ i.style.background="#FFC857"; i.style.boxShadow="none"; sp.textContent="云端预览版 · 写回请用内网页"; dot.style.color="#FFC857"; dot.title="这是云端预览页，没有后端；改动只存本机。写回多维表格请打开内网地址 http://10.10.35.47:8080/pdt.html"; }
       else{ i.style.background="#FF6B6B"; i.style.boxShadow="none"; sp.textContent="未连同步服务 · 改动不会传出去"; dot.style.color="#FF6B6B"; dot.title="这一页没有连上同步服务，你在这里的改动只存在本机"; }
     };
-    dot.onclick=function(){ try{ window.pdtLiveDiag&&window.pdtLiveDiag(); }catch(e){} };
+    dot.onclick=function(){
+      if(!live && STATIC){
+        try{ prompt("这是云端预览页（没有后端），改动只存在本机。\n要把改动写回多维表格，请在内网电脑打开下面地址：", "http://10.10.35.47:8080/pdt.html"); }catch(e){}
+        return;
+      }
+      try{ window.pdtLiveDiag&&window.pdtLiveDiag(); }catch(e){}
+    };
     var mount=function(){ if(!dot.parentNode && document.body) document.body.appendChild(dot); paint(); };
     if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",mount); else mount();
     var pollT=null, verKey="";
