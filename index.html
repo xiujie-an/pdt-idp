@@ -1643,6 +1643,19 @@ function recalcPerson(p){
   p.grade=gradeOf(p.score);
 }
 
+/* 题目唯一键：同一要素在不同题号下会重复出现，必须用题号区分（02-1 / 02-2） */
+function itKey(it){ return String((it&&(it.qid||it.name))||""); }
+/* 旧数据是按「要素名」存的；同一个人同一要素有多道题（02-1 / 02-2）时会串改，
+   所以只有该要素名在本人的题里唯一时才允许用旧键兜底。 */
+function itLegacy(p,it,k){
+  if(!p||!it||!k) return null;
+  const same=(p.items||[]).filter(x=>x.name===it.name);
+  if(same.length>1) return null;
+  const box=(k[it.name]||null);
+  return box;
+}
+function itFind(p,k){ return (p.items||[]).find(x=>itKey(x)===k||x.name===k); }
+
 /* ---------- N+1（直属上级）逐题改分：只改原始分，总分按口径重算 ---------- */
 const PEER_KEY="pdt_peer_score_v1";
 function peerAll(){ try{ return JSON.parse(localStorage.getItem(PEER_KEY)||"{}"); }catch(e){ return {}; } }
@@ -1652,7 +1665,7 @@ function applyPeerEdits(){
   DATA.people.forEach(p=>{
     const pm=m[p.name]; if(!pm) return;
     let hit=0;
-    p.items.forEach(it=>{ const e=pm[it.name]; if(e&&e.B!=null){ if(it.__ob==null) it.__ob=it.B; it.B=+e.B; hit++; } });
+    p.items.forEach(it=>{ const e=pm[itKey(it)]||itLegacy(p,it,pm); if(e&&e.B!=null){ if(it.__ob==null) it.__ob=it.B; it.B=+e.B; hit++; } });
     if(!hit) return;
     p.items.forEach(it=>{ const vs=[it.S,it.B,it.P].filter(v=>v!=null); if(vs.length) it.score=+(vs.reduce((a,b)=>a+b,0)/vs.length).toFixed(2); });
     if(!p.nB) p.nB=1;
@@ -1746,7 +1759,7 @@ function bsSave(){
 function bsetApply(n, idx, num){
   const name=decodeURIComponent(n), p=ppl(name), it=p.items[idx];
   const cur=(it.__ob!=null?it.__ob:it.B);
-  const m=peerAll(); (m[name]=m[name]||{})[it.name]={B:num,o:cur}; peerSave(m);
+  const key=itKey(it), m=peerAll(); (m[name]=m[name]||{})[key]={B:num,o:cur,n:it.name}; peerSave(m);
   it.__ob=cur; it.B=num;
   const vs=[it.S,it.B,it.P].filter(x=>x!=null); it.score=+(vs.reduce((a,b)=>a+b,0)/vs.length).toFixed(2);
   if(!p.nB) p.nB=1;
@@ -1755,7 +1768,7 @@ function bsetApply(n, idx, num){
   S.page="detail"; render();
   toast("N+1 分已更新，正在写回多维表格…");
   fetch("/api/score",{method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({name:name, emp:p.emp||"", item:it.name, kind:"B", score:num})})
+    body:JSON.stringify({name:name, emp:p.emp||"", item:key, label:it.name, kind:"B", score:num})})
     .then(r=>r.json())
     .then(j=>toast(j&&j.ok?"已写入「测评结果·人工修订」，HR 端与全景同步":"本地已生效；写表失败（"+((j&&(j.msg||j.error))||"接口不可用")+"）"))
     .catch(()=>toast("本地已生效；当前页面连不到内网服务，表格暂未写入"));
@@ -1763,7 +1776,7 @@ function bsetApply(n, idx, num){
 function undoBScore(n,item){
   const name=decodeURIComponent(n); item=decodeURIComponent(item);
   const m=peerAll(); if(m[name]){ delete m[name][item]; if(!Object.keys(m[name]).length) delete m[name]; peerSave(m); }
-  const p=ppl(name), it=p.items.find(x=>x.name===item);
+  const p=ppl(name), it=itFind(p,item);
   if(it){
     if(it.__ob!=null){ it.B=it.__ob; delete it.__ob; }
     const vs=[it.S,it.B,it.P].filter(x=>x!=null); it.score=+(vs.reduce((a,b)=>a+b,0)/vs.length).toFixed(2);
@@ -3276,7 +3289,7 @@ function applyLocalEdits(){
     const m=all[p.name]; if(!m) return;
     let hit=0;
     p.items.forEach(it=>{
-      const e=m[it.name];
+      const e=m[itKey(it)]||itLegacy(p,it,m);
       if(e&&e.v!=null){ if(it.__o==null) it.__o=(e.o!=null?e.o:it.score); it.score=+e.v; hit++; }
     });
     if(hit) recalcP(p);
@@ -3290,14 +3303,14 @@ function editScore(name, idx){
   if(v==null||v==="") return;
   const num=Math.round(parseFloat(v)*2)/2;
   if(!isFinite(num)||num<1||num>5){ alert("请输入 1–5 之间的分数"); return; }
-  const m=scoreEdits(); (m[name]=m[name]||{})[it.name]={v:num,o:(it.__o!=null?it.__o:cur)};
+  const key=itKey(it), m=scoreEdits(); (m[name]=m[name]||{})[key]={v:num,o:(it.__o!=null?it.__o:cur),n:it.name};
   seSave(m); applyLocalEdits();
   S.page="detail"; render();
 }
 function undoScore(name, item){
   name=decodeURIComponent(name); item=decodeURIComponent(item);
   const m=scoreEdits(); if(m[name]){ delete m[name][item]; if(!Object.keys(m[name]).length) delete m[name]; seSave(m); }
-  const p=ppl(name), it=p.items.find(x=>x.name===item);
+  const p=ppl(name), it=itFind(p,item);
   if(it&&it.__o!=null){ it.score=it.__o; delete it.__o; recalcP(p); }
   S.page="detail"; render();
 }
@@ -3340,10 +3353,10 @@ function profileHTML(p, self){
         return `<tr>
           <td>${esc(it.name)} <span class="tiny">${esc(it.qid)}</span></td>
           <td>${cellv(it.S)}</td>
-          <td>${cellv(it.B)}${canEditScore(p)?`<span class="tiny se-btn" onclick="editBScore('${enc(p.name)}',${idx})" title="修改直属上级这一项的评分">改</span>`:""}${(peerAll()[p.name]||{})[it.name]?`<span class="tiny se-btn undo" onclick="undoBScore('${enc(p.name)}','${enc(it.name)}')" title="撤销，恢复上级原始分">↺</span>`:""}</td>
+          <td>${cellv(it.B)}${canEditScore(p)?`<span class="tiny se-btn" onclick="editBScore('${enc(p.name)}',${idx})" title="修改直属上级这一项的评分">改</span>`:""}${((peerAll()[p.name]||{})[itKey(it)]||itLegacy(p,it,peerAll()[p.name]||{}))?`<span class="tiny se-btn undo" onclick="undoBScore('${enc(p.name)}','${enc(itKey(it))}')" title="撤销，恢复上级原始分">↺</span>`:""}</td>
           <td>${cellv(it.P)}</td>
           ${seeName?names.map(n=>{const r=rd.find(x=>x.n===n);return `<td>${cellv(r?r.items[idx]:null)}</td>`}).join(""):""}
-          <td>${cellv(it.score,true)}${S.role==="hr"?`<span class="tiny se-btn" onclick="editScore('${enc(p.name)}',${idx})" title="修改整合分">改</span>`:""}${SE[it.name]?`<span class="tiny se-btn undo" onclick="undoScore('${enc(p.name)}','${enc(it.name)}')" title="撤销修订，恢复原分 ${SE[it.name].o}">↺</span>`:""}</td>
+          <td>${cellv(it.score,true)}${S.role==="hr"?`<span class="tiny se-btn" onclick="editScore('${enc(p.name)}',${idx})" title="修改整合分">改</span>`:""}${(SE[itKey(it)]||itLegacy(p,it,SE))?`<span class="tiny se-btn undo" onclick="undoScore('${enc(p.name)}','${enc(itKey(it))}')" title="撤销修订，恢复原分 ${(SE[itKey(it)]||itLegacy(p,it,SE)).o}">↺</span>`:""}</td>
         </tr>`;
       }).join("");
   }).join("");
