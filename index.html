@@ -748,7 +748,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-15 10:35">v7.29</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-15 10:40">v7.30</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -4202,8 +4202,11 @@ function analysisHTML(){
   const d=S.dept||"";
   const isPdu=d.indexOf("@G:")===0;
   const label=isPdu?d.slice(3)+" · 全部部门":deptTitle(d);
-  const alive=(deptNames(d)||[]).length;
-  const a=anaArr(d), st=anaStat(a);
+  const aAll=anaArr(d);
+  /* 本页只分析关键角色（PL / 代表 / 项目经理 等），工程师不参与统计与展示 */
+  const isKeyRole=r=>{ const v=String(r||"").trim(); if(!v) return false; if(/工程师$/.test(v)) return false; return /PL$|代表$|项目经理|产品经理|PQA|Leader/.test(v) || v==="其他"; };
+  const a=aAll.filter(x=>isKeyRole(x.role)), st=anaStat(a);
+  const alive=(()=>{ try{ const rows=tlScope(tlRows()).filter(r=>isKeyRole(String(r.role||""))); if(rows.length) return rows.length; }catch(e){} return a.length; })();
   if(!a.length) return '<h1>数据分析</h1><div class="sub">'+esc(label)+'</div>'+
     '<div class="card" style="padding:20px 22px;margin-top:14px"><b style="font-size:13px">暂无测评数据</b><div class="tiny" style="margin-top:8px;line-height:1.9">本视角还没有人完成测评，完成后再来看分数分布、部门对比与短板分析。</div></div>';
 
@@ -4375,7 +4378,7 @@ function taPool(){
   let base = scope==="all" ? (DATA.people||[]).slice()
     : scope==="line" ? (DATA.people||[]).filter(p=>(pLine(p)||"")===line)
     : talentScope();
-  base=base.filter(p=>pRole(p)!==role);
+  base=base.filter(p=>!!p);
   const tot=base.length;
   if(q) base=base.filter(p=>(p.name||"").indexOf(q)>=0||(p.dept||"").indexOf(q)>=0||(pRole(p)||"").indexOf(q)>=0);
   return {tot:tot, n:base.length, list:base.sort((a,b)=>(b.score||0)-(a.score||0)).slice(0,150)};
@@ -4386,10 +4389,10 @@ function taListHTML(){
   return r.list.map(p=>{
     const cs=compStatus(p.score), ab=READY_BANDS[readyBandOf(p)];
     return '<div style="display:flex;align-items:center;gap:10px;padding:7px 2px;border-top:1px solid rgba(255,255,255,.06)">'+
-      '<span><b style="font-size:12.5px;color:#E8F4FA">'+esc(p.name)+'</b> <span class="tiny">'+esc(pRole(p)||"未设角色")+' · '+esc(p.dept||"")+'</span></span>'+
+      '<span><b style="font-size:12.5px;color:#E8F4FA">'+esc(p.name)+'</b> <span class="tiny">'+esc(pRole(p)||"未设角色")+' · '+esc(p.dept||"")+(pRole(p)===role?'':'')+'</span></span>'+
       '<span style="display:flex;align-items:center;gap:10px;margin-left:auto"><span class="tiny" style="color:'+ab.c+'">'+ab.n+'</span>'+
       '<span style="color:'+cs.c+';font-size:12px">'+(p.score!=null?p.score.toFixed(2):"—")+' '+cs.l+'</span>'+
-      '<button class="btn" style="width:auto;padding:4px 12px;font-size:11.5px" onclick="talentSetRole(\''+enc(p.name)+'\',\''+enc(role)+'\',\''+enc(line)+'\',true,window._taSlot);taClose()">调入</button></span></div>';
+      '<button class="btn" style="width:auto;padding:4px 12px;font-size:11.5px" onclick="talentSetRole(\''+enc(p.name)+'\',\''+enc(role)+'\',\''+enc(line)+'\',true,window._taSlot);taClose()">'+(pRole(p)===role?"调档":"调入")+'</button></span></div>';
   }).join("");
 }
 function taRender(){
@@ -4426,7 +4429,7 @@ function talentAdd(line0, role0, slot0){
   m.style.cssText="position:fixed;inset:0;z-index:9999;background:rgba(4,12,20,.84);display:flex;align-items:flex-start;justify-content:center;padding:44px 20px;overflow:auto";
   m.innerHTML='<div style="background:#0b1926;border:1px solid rgba(0,212,255,.28);border-radius:14px;max-width:780px;width:100%;padding:20px 22px">'+
     '<div style="font-size:15px;font-weight:700;color:#E8F4FA">往「'+esc(role)+'」里加人</div>'+
-    '<div class="tiny" style="margin:5px 0 12px">'+esc(line)+' · 先选放到哪一栏，再选中人点「调入」；调入会同时改他的角色与产品线并纳入应评名册</div>'+
+    '<div class="tiny" style="margin:5px 0 12px">'+esc(line)+' · 先选放到哪一栏，再选中人点「调入」；调入会同时改他的角色与产品线并纳入应评名册。已是本角色的人会显示「调档」，只移动档位、不改角色</div>'+
     '<div id="ta-main"></div>'+
     '<div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn ghost" style="width:auto;padding:8px 16px;font-size:12.5px" onclick="taClose()">关闭</button></div></div>';
   m.onclick=e=>{ if(e.target===m) taClose(); };
