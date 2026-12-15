@@ -748,7 +748,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-15 12:30">v7.36</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-15 13:10">v7.37</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -4686,16 +4686,21 @@ function hrAnalysisHTML(){
   const deptList=[...depts.entries()].map(kv=>({d:kv[0],arr:kv[1],s:anaStat(kv[1])})).sort((x,y)=>y.s.avg-x.s.avg);
 
   const head='<h1>数据分析 · HR 全景</h1><div class="sub">已测评 '+st.n+' 人 / 全公司在职 '+aliveAll+' 人 · 覆盖 '+pduList.length+' 个组织单元 · '+deptList.length+' 个部门 · 数据截至 '+DATA.date+' · 每块可单独截图上 PPT</div>';
-  /* 关键角色达标率：各类 PL + 项目经理 + PQA + 产品经理，工程师与代表不计入 */
+  /* 关键角色达标率：分母=角色档案在册的关键角色总数（含未测评），分子=其中综合分≥3 的人数
+     口径：各类 PL + 项目经理 + PQA + 产品经理；工程师与各类代表不计入 */
   const KEY_HR=/PL$|项目经理|PQA|产品经理/;
-  const keyArr=a.filter(x=>KEY_HR.test(x.role||""));
-  const kst=anaStat(keyArr);
+  const _ros=new Set((DATA.roster||[]).map(x=>x.e));
+  const _rbn=[...new Set((DATA.rolebook||[]).filter(x=>KEY_HR.test(String(x.role||x.short||""))&&(!_ros.size||_ros.has(x.emp))).map(x=>x.n))];
+  const _smap=new Map(a.map(x=>[x.n,x.s]));
+  const _ktested=_rbn.filter(n=>_smap.has(n));
+  const _kpass=_ktested.filter(n=>_smap.get(n)>=3).length;
+  const kst={n:_rbn.length,tested:_ktested.length,pass:_kpass,rate3:_rbn.length?_kpass/_rbn.length:0};
   const kpi=anaKpi([
     {k:"测评覆盖（占全员）",v:(aliveAll?(st.n/aliveAll*100).toFixed(1):0)+"%"},
     {k:"已测评人数",v:st.n,c:"#00D4FF"},
     {k:"全公司均分",v:st.avg.toFixed(2),c:"#00D4FF"},
     {k:"3 分线达标率",v:(st.rate3*100).toFixed(0)+"%",c:"#3DDC97"},
-    {k:"关键角色达标率（"+kst.n+" 人）",v:(kst.rate3*100).toFixed(0)+"%",c:"#3DDC97"},
+    {k:"关键角色达标率<br><span class='tiny'>"+kst.pass+" / "+kst.n+" · 已测"+kst.tested+"</span>",v:(kst.rate3*100).toFixed(0)+"%",c:"#3DDC97"},
     {k:"4 分线达标率",v:(st.rate4*100).toFixed(0)+"%"},
     {k:"卓越 + 优秀",v:st.top,c:"#3DDC97"},
     {k:"待发展",v:st.bad,c:"#FF6B6B"}
