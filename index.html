@@ -748,7 +748,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-15 19:34">v7.47</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-16 11:40">v7.48</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -4606,12 +4606,17 @@ function talentHTML(){
     const roles=new Map();
     o.arr.forEach(p=>{ const r=pRole(p)||"未指定角色"; if(!isKeyRole(r)) return; if(!roles.has(r)) roles.set(r,[]); roles.get(r).push(p); });
     const roleArr=[...roles.entries()].map(kv=>({r:kv[0],arr:kv[1],s:tStat(kv[1]),pend:[],cross:0}));
-    /* 员工表里服务这条产品线的 PL：有成绩的按真实分数纳入角色卡，没成绩的挂到「未测评」行 */
+    /* 员工表里服务这条产品线的 PL、项目经理、PQA：有成绩的按真实分数纳入角色卡，没成绩的挂到「未测评」行 */
     const inScope=new Set(pool.map(p=>p.name));
     const pAll=new Map(); (DATA.people||[]).forEach(x=>{ if(x&&x.name) pAll.set(x.name,x); });
     const inPoolRoles=new Set(o.arr.map(p=>pRole(p)||""));
-    if(o.arr.length>=2 && !_lineScoped) (DATA.rolebook||[]).forEach(x=>{
-      if(!x||!x.n||!x.role||!/PL$/.test(x.role)) return;
+    (DATA.rolebook||[]).forEach(x=>{
+      if(!x||!x.n||!x.role) return;
+      const _isPlRole=/PL$/.test(x.role);
+      /* 项目经理 / PQA 归口项目管理部、质量运营部，不在产品线部门内：按产品线无条件纳入盘点 */
+      const _isPdRole=/^(项目经理|PQA)$/.test(x.role);
+      if(!_isPlRole && !_isPdRole) return;
+      if(_isPlRole && (_lineScoped || o.arr.length<2)) return;
       if((x.line||"")!==o.l) return;
       if(inScope.has(x.n)) return;
       /* 该产品线在这条角色上已有人在册，就不再拉跨部门的人进来补充 */
@@ -4642,7 +4647,7 @@ function talentHTML(){
             '<em style="color:'+cs.c+';font-style:normal;font-size:10.5px">'+cs.l+'</em>'+
             '<a onclick="talentOpen(\''+enc(p.name)+'\')">档案</a>'+
             '<a class="bk-go" onclick="talentBackup(\''+enc(p.name)+'\',\''+enc(ro.r)+'\',\''+enc(o.l)+'\')">定考察</a>'+
-            '<a class="rm" onclick="talentSetRole(\''+enc(p.name)+'\',\''+enc(PL2ENG[ro.r]||"其他")+'\',\''+enc(o.l)+'\',false)">移出</a></span>';
+            (PL2ENG[ro.r]?'<a class="rm" onclick="talentSetRole(\''+enc(p.name)+'\',\''+enc(PL2ENG[ro.r])+'\',\''+enc(o.l)+'\',false)">移出</a>':'')+'</span>';
           }).join(""):'<span class="tempty">— 暂空 —</span>';
         return '<div class="trow"><span class="tlbl" style="color:'+b.c+'">'+b.n+' '+list.length+'</span><span class="tchips">'+body+'</span>'+
           '<a class="addp2" onclick="talentAdd(\''+enc(o.l)+'\',\''+enc(ro.r)+'\','+b.k+')">+ 加人</a></div>';
@@ -4668,7 +4673,7 @@ function talentHTML(){
   }).join("");
 
   return head+kpis+bandsLegend+lineCards+
-    '<div class="tiny" style="margin-top:12px">角色卡只保留关键角色（各类 PL / 代表 / 项目经理），工程师不计入盘点；「测试PL」等员工表里在册但未测评的 PL 以「未测评」单独列出，可一键调入档位。就绪度仅按综合分分层，是盘点起点；「定考察」会把该人写入对应岗位后备池并生成 3 项默认考察项，可到后备池细化。</div>';
+    '<div class="tiny" style="margin-top:12px">角色卡只保留关键角色（各类 PL / 代表 / 项目经理 / PQA），工程师不计入盘点；项目经理与 PQA 归口项目管理部、质量运营部，按其所服务产品线自动纳入对应产品线的角色卡（标「含 N 名跨部门」），同样按综合分分层看胜任度、可用「定考察」进后备池；「测试PL」等员工表里在册但未测评的 PL 以「未测评」单独列出，可一键调入档位。就绪度仅按综合分分层，是盘点起点；「定考察」会把该人写入对应岗位后备池并生成 3 项默认考察项，可到后备池细化。</div>';
 }
 /* ---------- 产品线分析（项目经理 / PDT Leader） ---------- */
 function isLineViewer(p){ return /项目经理|PDT\s*Leader|PDTLeader|产品线总经理/i.test((pRole(p)||"")+(p&&p.post?p.post:"")); }
