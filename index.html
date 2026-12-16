@@ -748,7 +748,7 @@ table tr th.m-hide, table tr td.m-hide{display:table-cell}
 
 <div id="login">
   <div class="loginbox">
-    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-16 11:40">v7.48</span></div>
+    <div class="brand"><i class="dot"></i><b>PDT 关键角色能力档案</b><span title="更新于 2026-12-16 14:10">v7.49</span></div>
     <div class="panel">
       <div class="tabs">
         <button class="on" onclick="tab('emp',this)">员工登录</button>
@@ -4524,9 +4524,9 @@ function talentScope(){
 function talentPoolAll(){
   const pool=talentScope().slice();
   const has=new Set(pool.map(p=>p.name));
-  /* 部门视角只看本部门的人；只有 PDU / HR 全局视角才允许把外部门未测评的 PL 补进来 */
+  /* 只有 HR 才能看全公司；部门 / PDU（@G:xxx）视角一律只看本范围内的人 */
   const _d=talentDept();
-  const _pduScope=(!_d||_d.indexOf("@G:")===0||S.role==="hr");
+  const _pduScope=(!_d||S.role==="hr");
   const _own=new Set(_pduScope?[]:deptMemberNames(_d));
   (DATA.rolebook||[]).forEach(x=>{
     if(!x||!x.n||has.has(x.n)) return;
@@ -4599,9 +4599,9 @@ function talentHTML(){
 
   const bandsLegend='<div style="display:flex;gap:16px;flex-wrap:wrap;margin:10px 0 4px">'+READY_BANDS.map(b=>'<span style="font-size:11px;color:'+b.c+'">● '+b.n+' <span style="color:#5f7c92">'+b.d+'</span></span>').join("")+'</div>';
 
-  /* 部门视角（非 PDU/HR）不显示其他角色：只呈现本部门实际担的角色 */
+  /* 非 HR 视角一律不引入范围外的人：PDU / 部门看到的只是本范围在册人员 */
   const _ld=talentDept();
-  const _lineScoped=!!(_ld && _ld.indexOf("@G:")!==0 && S.role!=="hr");
+  const _lineScoped=!!(_ld && S.role!=="hr");
   const lineCards=lineArr.map(o=>{
     const roles=new Map();
     o.arr.forEach(p=>{ const r=pRole(p)||"未指定角色"; if(!isKeyRole(r)) return; if(!roles.has(r)) roles.set(r,[]); roles.get(r).push(p); });
@@ -4616,7 +4616,9 @@ function talentHTML(){
       /* 项目经理 / PQA 归口项目管理部、质量运营部，不在产品线部门内：按产品线无条件纳入盘点 */
       const _isPdRole=/^(项目经理|PQA)$/.test(x.role);
       if(!_isPlRole && !_isPdRole) return;
-      if(_isPlRole && (_lineScoped || o.arr.length<2)) return;
+      /* 部门 / PDU 视角：不把范围外的人拉进来盘点（要加后备可走「加人 / 选全公司」） */
+      if(_lineScoped) return;
+      if(_isPlRole && o.arr.length<2) return;
       if((x.line||"")!==o.l) return;
       if(inScope.has(x.n)) return;
       /* 该产品线在这条角色上已有人在册，就不再拉跨部门的人进来补充 */
@@ -4673,7 +4675,7 @@ function talentHTML(){
   }).join("");
 
   return head+kpis+bandsLegend+lineCards+
-    '<div class="tiny" style="margin-top:12px">角色卡只保留关键角色（各类 PL / 代表 / 项目经理 / PQA），工程师不计入盘点；项目经理与 PQA 归口项目管理部、质量运营部，按其所服务产品线自动纳入对应产品线的角色卡（标「含 N 名跨部门」），同样按综合分分层看胜任度、可用「定考察」进后备池；「测试PL」等员工表里在册但未测评的 PL 以「未测评」单独列出，可一键调入档位。就绪度仅按综合分分层，是盘点起点；「定考察」会把该人写入对应岗位后备池并生成 3 项默认考察项，可到后备池细化。</div>';
+    '<div class="tiny" style="margin-top:12px">角色卡只保留关键角色（各类 PL / 代表 / 项目经理 / PQA），工程师不计入盘点；项目经理与 PQA 归口项目管理部、质量运营部，在 HR 全景下按其所服务产品线自动纳入对应产品线的角色卡（标「含 N 名跨部门」），同样按综合分分层看胜任度、可用「定考察」进后备池；部门 / PDU 视角只盘本范围人员，范围外的人不会出现在盘点里，需要时在「加人」里切到全公司挑选；「测试PL」等员工表里在册但未测评的 PL 以「未测评」单独列出，可一键调入档位。就绪度仅按综合分分层，是盘点起点；「定考察」会把该人写入对应岗位后备池并生成 3 项默认考察项，可到后备池细化。</div>';
 }
 /* ---------- 产品线分析（项目经理 / PDT Leader） ---------- */
 function isLineViewer(p){ return /项目经理|PDT\s*Leader|PDTLeader|产品线总经理/i.test((pRole(p)||"")+(p&&p.post?p.post:"")); }
