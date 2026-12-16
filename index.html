@@ -4873,7 +4873,7 @@ function tlAdjSave(a){ localStorage.setItem(TL_ADJ_KEY, JSON.stringify(a)); }
 function tlLog(){ try{ return JSON.parse(localStorage.getItem(TL_LOG_KEY)||"[]"); }catch(e){ return []; } }
 function tlLogAdd(act,n,detail){
   const l=tlLog();
-  l.unshift({at:new Date().toLocaleString("zh-CN",{hour12:false}), by:S.me||(S.role==="hr"?"HR":"部门管理员"), act, n, detail});
+  l.unshift({at:new Date().toLocaleString("zh-CN",{hour12:false}), by:(String(S.me||"").trim()||((S.acc&&S.acc.u)||"")||(S.role==="hr"?"HR":"部门管理员")), act, n, detail});
   localStorage.setItem(TL_LOG_KEY, JSON.stringify(l.slice(0,500)));
   WB("/api/journal",{name:n,mod:"应评清单",field:act,new:detail},"应评清单改动已留痕",true);
 }
